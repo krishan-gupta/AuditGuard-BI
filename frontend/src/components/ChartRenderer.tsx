@@ -72,16 +72,18 @@ export function ChartRenderer({
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   {chartSpec.type === 'line' ? (
-                    <LineChart data={chartSpec.data}>
+                    <LineChart data={chartSpec.data} margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                       <XAxis dataKey={chartSpec.x_key} stroke="#a1a1aa" fontSize={11} />
-                      <YAxis stroke="#a1a1aa" fontSize={11} />
+                      <YAxis stroke="#a1a1aa" fontSize={11} width={60} />
                       <Tooltip
+                        cursor={{ stroke: '#52525b', strokeDasharray: '3 3' }}
                         contentStyle={{
                           backgroundColor: '#18181b',
                           borderColor: '#3f3f46',
                           borderRadius: '8px',
                           fontSize: '12px',
+                          color: '#f4f4f5',
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '11px' }} />
@@ -98,7 +100,7 @@ export function ChartRenderer({
                       ))}
                     </LineChart>
                   ) : chartSpec.type === 'scatter' ? (
-                    <ScatterChart>
+                    <ScatterChart margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                       <XAxis
                         type="number"
@@ -113,13 +115,16 @@ export function ChartRenderer({
                         name={chartSpec.y_labels?.[chartSpec.y_keys[0]] || chartSpec.y_keys[0]}
                         stroke="#a1a1aa"
                         fontSize={11}
+                        width={60}
                       />
                       <Tooltip
+                        cursor={{ strokeDasharray: '3 3', stroke: '#52525b' }}
                         contentStyle={{
                           backgroundColor: '#18181b',
                           borderColor: '#3f3f46',
                           borderRadius: '8px',
                           fontSize: '12px',
+                          color: '#f4f4f5',
                         }}
                       />
                       <Scatter
@@ -129,16 +134,18 @@ export function ChartRenderer({
                       />
                     </ScatterChart>
                   ) : (
-                    <BarChart data={chartSpec.data}>
+                    <BarChart data={chartSpec.data} margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                       <XAxis dataKey={chartSpec.x_key} stroke="#a1a1aa" fontSize={11} />
-                      <YAxis stroke="#a1a1aa" fontSize={11} />
+                      <YAxis stroke="#a1a1aa" fontSize={11} width={60} />
                       <Tooltip
+                        cursor={{ fill: 'rgba(255, 255, 255, 0.06)' }}
                         contentStyle={{
                           backgroundColor: '#18181b',
                           borderColor: '#3f3f46',
                           borderRadius: '8px',
                           fontSize: '12px',
+                          color: '#f4f4f5',
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '11px' }} />
@@ -149,6 +156,7 @@ export function ChartRenderer({
                           name={chartSpec.y_labels?.[key] || key}
                           fill={SERIES_COLORS[idx % SERIES_COLORS.length]}
                           radius={[4, 4, 0, 0]}
+                          maxBarSize={72}
                         />
                       ))}
                     </BarChart>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any
 
@@ -57,6 +58,13 @@ def run_naive_baseline(
         total_prompt += code_res.tokens["prompt"]
         total_completion += code_res.tokens["completion"]
         generated_code = clean_generated_code(code_res.parsed.python_code)
+        # Strip harmless imports of already-injected modules so naive baseline can run
+        generated_code = re.sub(
+            r"^(?:import\s+(?:pandas|numpy|math|scipy)(?:\s+as\s+\w+)?|from\s+scipy\s+import\s+stats(?:\s+as\s+\w+)?)\s*$",
+            "",
+            generated_code,
+            flags=re.MULTILINE,
+        ).strip()
     except Exception as exc:
         elapsed = int((time.perf_counter() - start) * 1000)
         return {

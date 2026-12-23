@@ -1,4 +1,4 @@
-import { Download, GitCompare, ShieldCheck } from 'lucide-react';
+import { Download, FileText, GitCompare, ShieldCheck } from 'lucide-react';
 import type { HealthInfo } from '../types/api';
 
 interface HeaderBarProps {
@@ -6,7 +6,8 @@ interface HeaderBarProps {
   compareMode: boolean;
   onToggleCompare: () => void;
   canExport: boolean;
-  onExport: () => void;
+  onExportMd: () => void;
+  onExportPdf: () => void;
 }
 
 export function HeaderBar({
@@ -14,7 +15,8 @@ export function HeaderBar({
   compareMode,
   onToggleCompare,
   canExport,
-  onExport,
+  onExportMd,
+  onExportPdf,
 }: HeaderBarProps) {
   return (
     <header className="h-14 border-b border-zinc-800 bg-[#111114] px-4 flex items-center justify-between shrink-0">
@@ -68,7 +70,7 @@ export function HeaderBar({
         <button
           type="button"
           disabled={!canExport}
-          onClick={onExport}
+          onClick={onExportMd}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
             canExport
               ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 cursor-pointer'
@@ -76,7 +78,21 @@ export function HeaderBar({
           }`}
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Export Audit (.md)</span>
+          <span>Export .md</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!canExport}
+          onClick={onExportPdf}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            canExport
+              ? 'bg-cyan-600/20 border-cyan-500/40 text-cyan-300 hover:bg-cyan-600/30 cursor-pointer'
+              : 'bg-zinc-900 border-zinc-800 text-zinc-600 cursor-not-allowed'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5" />
+          <span>Export .pdf</span>
         </button>
       </div>
     </header>

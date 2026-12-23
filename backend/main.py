@@ -351,3 +351,103 @@ async def export_markdown(req: ExportMarkdownRequest) -> Response:
             "Content-Disposition": f'attachment; filename="bi_audit_{req.session_id}.md"'
         },
     )
+
+
+def _pdf_safe(text: Any) -> str:
+    """Sanitize text for built-in PDF latin-1 fonts."""
+    s = str(text or "")
+    s = s.replace("\u2014", "-").replace("\u2013", "-").replace("\u2022", "*")
+    s = s.replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return s.encode("latin-1", "replace").decode("latin-1")
+
+
+@app.post("/api/export/pdf")
+async def export_pdf(req: ExportMarkdownRequest) -> Response:
+    from fpdf import FPDF
+
+    report = req.final_report or {}
+    profile = req.profile or {}
+    warnings = profile.get("warnings", []) or []
+    traps = report.get("traps_caught", []) or []
+    insights = report.get("insight", []) or []
+    final_code = report.get("final_code", "") or ""
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    # Title
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, "Autonomous BI Guardrail - Audit Report", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(2)
+
+    # Metadata
+    pdf.set_font("Helvetica", "", 10)
+    status_label = report.get("status_label", report.get("verification_status", "Unknown"))
+    pdf.multi_cell(0, 6, _pdf_safe(f"Query: {req.query}"))
+    pdf.cell(0, 6, _pdf_safe(f"Verification Status: {status_label}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(
+        0,
+        6,
+        _pdf_safe(f"Dataset: {profile.get('row_count', '?')} rows x {profile.get('col_count', '?')} columns"),
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+    pdf.ln(4)
+
+    # Section 1: Profiler Warnings
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, "1. Agent 1 - Dataset Health Warnings", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 10)
+    if warnings:
+        for w in warnings:
+            sev = str(w.get("severity", "info")).upper()
+            pdf.multi_cell(
+                0,
+                5.5,
+                _pdf_safe(f"- [{sev}] {w.get('title', '')}: {w.get('detail', '')}"),
+            )
+    else:
+        pdf.cell(0, 6, "- No dataset health warnings flagged.", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+
+    # Section 2: Traps Caught
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, "2. Traps Caught by Critic (Agent 3)", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 10)
+    if traps:
+        for t in traps:
+            pdf.cell(0, 6, _pdf_safe(f"- {t}"), new_x="LMARGIN", new_y="NEXT")
+    else:
+        pdf.cell(0, 6, "- None (verified on first pass).", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+
+    # Section 3: Executive Answer
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, "3. Verified Executive Answer", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.multi_cell(0, 6, _pdf_safe(f"Headline: {report.get('headline', '')}"))
+    pdf.ln(1)
+    pdf.set_font("Helvetica", "", 10)
+    for item in insights:
+        pdf.multi_cell(0, 5.5, _pdf_safe(f"- {item}"))
+    if report.get("recommended_action"):
+        pdf.ln(1)
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.multi_cell(0, 5.5, _pdf_safe(f"Recommended Action: {report['recommended_action']}"))
+    pdf.ln(4)
+
+    # Section 4: Python Script
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, "4. Final Verified Python Script", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Courier", "", 8.5)
+    pdf.multi_cell(0, 4.5, _pdf_safe(final_code or "# No code available"))
+
+    pdf_bytes = bytes(pdf.output())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="bi_audit_{req.session_id}.pdf"'
+        },
+    )

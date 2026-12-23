@@ -6,6 +6,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { WorkspacePanel } from './components/WorkspacePanel';
 import {
   exportAuditMarkdown,
+  exportAuditPdf,
   fetchHealth,
   fetchPresets,
   loadPresetDataset,
@@ -137,10 +138,25 @@ export function App() {
     setRunning(false);
   };
 
-  const handleExport = async () => {
+  const handleExportMd = async () => {
     if (!session || !finalReport) return;
     try {
       await exportAuditMarkdown({
+        session_id: session.session_id,
+        query,
+        profile: session.profile,
+        final_report: finalReport,
+        trace_events: traceEvents,
+      });
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (!session || !finalReport) return;
+    try {
+      await exportAuditPdf({
         session_id: session.session_id,
         query,
         profile: session.profile,
@@ -159,7 +175,8 @@ export function App() {
         compareMode={compareMode}
         onToggleCompare={() => setCompareMode((c) => !c)}
         canExport={Boolean(session && finalReport)}
-        onExport={handleExport}
+        onExportMd={handleExportMd}
+        onExportPdf={handleExportPdf}
       />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">

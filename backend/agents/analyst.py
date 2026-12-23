@@ -22,7 +22,7 @@ def _strip_colon_prefix(text: str) -> str:
 
 
 def clean_generated_code(code: str) -> str:
-    """Clean stray proxy prefixes and markdown code fences from LLM-generated Python."""
+    """Clean stray proxy prefixes, markdown fences, and safe pre-injected imports."""
     cleaned = _strip_colon_prefix(code)
     fence_match = re.search(
         r"```(?:python|py)?\s*\n(.*?)```", cleaned, re.DOTALL | re.IGNORECASE
@@ -32,7 +32,15 @@ def clean_generated_code(code: str) -> str:
     else:
         cleaned = re.sub(r"^```(?:python|py)?\s*\n?", "", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(r"\n?```\s*$", "", cleaned)
-    return _strip_colon_prefix(cleaned).strip()
+    cleaned = _strip_colon_prefix(cleaned).strip()
+    # Strip harmless imports of modules already injected into the sandbox (pd, np, math, scipy_stats)
+    cleaned = re.sub(
+        r"^(?:import\s+(?:pandas|numpy|math|scipy)(?:\s+as\s+\w+)?|from\s+scipy(?:\.stats)?\s+import\s+[\w,\s]+)\s*$",
+        "",
+        cleaned,
+        flags=re.MULTILINE,
+    ).strip()
+    return cleaned
 
 ANALYST_CODE_SYSTEM_PROMPT = """You are Agent 2: Growth & Revenue Analyst in an Autonomous BI Guardrail system.
 Your job is to write clean, rigorous Pandas & SciPy Python code to answer the user's business question accurately.
@@ -46,7 +54,7 @@ SANDBOX CONTRACT (CRITICAL):
    - `math`: Python math module
    - `result`: an empty dict `{}` that your code MUST populate
 2. Do NOT call `open()`, `eval()`, `exec()`, `getattr()`, `to_csv()`, `read_csv()`, or any dunder attributes (`__...__`).
-3. Cast all NumPy scalars (`np.int64`, `np.float64`) to native Python `int` / `float` and replace `NaN` / `Inf` with `None` before storing in `result`.
+3. Cast NumPy scalars (`np.int64`, `np.float64`) to native Python `int` / `float` when needed. NEVER call `np.isnan()` on strings, dicts, or mixed types (use `pd.isna(x)` if checking for nulls); the sandbox automatically converts `NaN`/`Inf` to `None`.
 4. Populate `result` with this exact structure:
    result = {
        "metrics": { ... },           # Key scalar summary numbers

@@ -150,3 +150,28 @@ export async function exportAuditMarkdown(params: {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function exportAuditPdf(params: {
+  session_id: string;
+  query: string;
+  profile: unknown;
+  final_report: unknown;
+  trace_events: TraceEvent[];
+}): Promise<void> {
+  const res = await fetch(`${API_BASE}/export/pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Failed to export PDF audit report');
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `bi_audit_${params.session_id}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
