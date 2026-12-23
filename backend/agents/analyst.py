@@ -3,11 +3,36 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from backend.config import Settings, get_settings
 from backend.llm_client import LLMCallResult, invoke_structured_llm
 from backend.schemas import AnalystCodeResponse, AnalystInsightResponse
+
+
+def _strip_colon_prefix(text: str) -> str:
+    """Remove stray leading ':' or ',' emitted by some OpenAI-compatible proxies."""
+    if not text:
+        return text
+    cleaned = text.lstrip()
+    while cleaned and cleaned[0] in (":", ","):
+        cleaned = cleaned[1:].lstrip(" \t\r\n")
+    return cleaned
+
+
+def clean_generated_code(code: str) -> str:
+    """Clean stray proxy prefixes and markdown code fences from LLM-generated Python."""
+    cleaned = _strip_colon_prefix(code)
+    fence_match = re.search(
+        r"```(?:python|py)?\s*\n(.*?)```", cleaned, re.DOTALL | re.IGNORECASE
+    )
+    if fence_match:
+        cleaned = fence_match.group(1)
+    else:
+        cleaned = re.sub(r"^```(?:python|py)?\s*\n?", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\n?```\s*$", "", cleaned)
+    return _strip_colon_prefix(cleaned).strip()
 
 ANALYST_CODE_SYSTEM_PROMPT = """You are Agent 2: Growth & Revenue Analyst in an Autonomous BI Guardrail system.
 Your job is to write clean, rigorous Pandas & SciPy Python code to answer the user's business question accurately.
@@ -85,7 +110,7 @@ def generate_analysis_code(
         )
 
     user_prompt = "\n\n".join(parts)
-    return invoke_structured_llm(
+    res = invoke_structured_llm(
         model_name=cfg.analyst_model,
         schema=AnalystCodeResponse,
         system_prompt=ANALYST_CODE_SYSTEM_PROMPT,
@@ -93,6 +118,10 @@ def generate_analysis_code(
         settings=cfg,
         temperature=0.1,
     )
+    res.parsed.plan = _strip_colon_prefix(res.parsed.plan)
+    res.parsed.assumptions = [_strip_colon_prefix(a) for a in res.parsed.assumptions]
+    res.parsed.python_code = clean_generated_code(res.parsed.python_code)
+    return res
 
 
 def synthesize_insight(
@@ -114,7 +143,7 @@ def synthesize_insight(
         + (f"CRITIC CONTEXT ADDRESSED:\n{critic_feedback}\n" if critic_feedback else "")
     )
 
-    return invoke_structured_llm(
+    res = invoke_structured_llm(
         model_name=cfg.analyst_model,
         schema=AnalystInsightResponse,
         system_prompt=ANALYST_SYNTHESIS_SYSTEM_PROMPT,
@@ -122,3 +151,8 @@ def synthesize_insight(
         settings=cfg,
         temperature=0.1,
     )
+    res.parsed.headline = _strip_colon_prefix(res.parsed.headline)
+    res.parsed.draft_insight = [_strip_colon_prefix(b) for b in res.parsed.draft_insight]
+    res.parsed.recommended_action = _strip_colon_prefix(res.parsed.recommended_action)
+    res.parsed.caveats = [_strip_colon_prefix(c) for c in res.parsed.caveats]
+    return res

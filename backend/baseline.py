@@ -6,6 +6,7 @@ import json
 import time
 from typing import Any
 
+from backend.agents.analyst import _strip_colon_prefix, clean_generated_code
 from backend.config import Settings, get_settings
 from backend.llm_client import invoke_structured_llm
 from backend.sandbox import execute_in_sandbox, sanitize_json
@@ -55,7 +56,7 @@ def run_naive_baseline(
         )
         total_prompt += code_res.tokens["prompt"]
         total_completion += code_res.tokens["completion"]
-        generated_code = code_res.parsed.python_code
+        generated_code = clean_generated_code(code_res.parsed.python_code)
     except Exception as exc:
         elapsed = int((time.perf_counter() - start) * 1000)
         return {
@@ -112,9 +113,9 @@ def run_naive_baseline(
         return sanitize_json(
             {
                 "success": True,
-                "headline": synth_res.parsed.headline,
-                "insight": synth_res.parsed.draft_insight,
-                "recommended_action": synth_res.parsed.recommended_action,
+                "headline": _strip_colon_prefix(synth_res.parsed.headline),
+                "insight": [_strip_colon_prefix(b) for b in synth_res.parsed.draft_insight],
+                "recommended_action": _strip_colon_prefix(synth_res.parsed.recommended_action),
                 "code": generated_code,
                 "metrics": sb_res.result.get("metrics", {}),
                 "table": sb_res.result.get("table", []),

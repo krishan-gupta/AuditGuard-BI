@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from backend.agents.analyst import _strip_colon_prefix
 from backend.config import Settings, get_settings
 from backend.llm_client import LLMCallResult, invoke_structured_llm
 from backend.schemas import CriticVerdictResponse
@@ -39,6 +40,7 @@ Audit the Analyst's Python code, computed execution output, and draft insight ag
    - Require checking detrended / first-differenced or non-holiday correlation with Pearson/Spearman r and p-value -> REJECT if naive correlation is used for year-round causal claims.
 
 DECISION RULES:
+- Cross-check EVERY warning in `DATASET PROFILE SUMMARY -> warnings`: if a warning's category (`T1_CANCELLATION_LEAK`, `T2_OUTLIER_SKEW`, `T3_SMALL_SAMPLE`, `T4_MISSING_ID_BIAS`, `T5_SIMPSONS_PARADOX`, `T6_SPURIOUS_CORRELATION`) applies to the user's query and the Analyst's code or headline/action failed to account for it (e.g., recommending a winner based on `mean` when `T2_OUTLIER_SKEW` is present without comparing `median` and excluding/isolating wholesale outliers), you MUST return `REJECT`.
 - Only REJECT if there is a genuine, concrete flaw from the 6 traps above relevant to the query and dataset.
 - If you REJECT, populate `triggered_traps` with exact trap IDs (e.g. `T1_CANCELLATION_LEAK`, `T2_OUTLIER_SKEW`, `T3_SMALL_SAMPLE`, `T4_MISSING_ID_BIAS`, `T5_SIMPSONS_PARADOX`, `T6_SPURIOUS_CORRELATION`) and write `required_python_check` with exact, actionable Pandas/SciPy verification steps.
 - If the code and insight properly handle all applicable traps (including reporting both mean & median, sample sizes, stratified checks, or detrended tests where relevant), return `APPROVE` and list all verified trap IDs in `audit_checks_passed`.
@@ -70,7 +72,7 @@ def audit_analysis(
         f"DRAFT RECOMMENDED ACTION: {draft_action}\n"
     )
 
-    return invoke_structured_llm(
+    res = invoke_structured_llm(
         model_name=cfg.critic_model,
         schema=CriticVerdictResponse,
         system_prompt=CRITIC_SYSTEM_PROMPT,
@@ -78,3 +80,6 @@ def audit_analysis(
         settings=cfg,
         temperature=0.0,
     )
+    res.parsed.flaw_explanation = _strip_colon_prefix(res.parsed.flaw_explanation)
+    res.parsed.required_python_check = _strip_colon_prefix(res.parsed.required_python_check)
+    return res
