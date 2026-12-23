@@ -54,6 +54,13 @@ export interface StreamHandlers {
   onError: (err: Error) => void;
 }
 
+export async function stopAnalysis(sessionId: string): Promise<void> {
+  await fetch(`${API_BASE}/analyze/stop/${encodeURIComponent(sessionId)}`, {
+    method: 'POST',
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export async function streamAnalysis(
   sessionId: string,
   query: string,
@@ -61,6 +68,12 @@ export async function streamAnalysis(
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  const onAbort = () => {
+    reader?.cancel().catch(() => {});
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
   try {
     const res = await fetch(`${API_BASE}/analyze/stream`, {
       method: 'POST',
@@ -78,19 +91,24 @@ export async function streamAnalysis(
       throw new Error(errBody.detail || `HTTP ${res.status}`);
     }
 
-    const reader = res.body.getReader();
+    reader = res.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
 
     while (true) {
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done || signal?.aborted) break;
       buffer += decoder.decode(value, { stream: true });
 
       const frames = buffer.split('\n\n');
       buffer = frames.pop() || '';
 
       for (const frame of frames) {
+        if (signal?.aborted) break;
         if (!frame.trim()) continue;
         let eventName = 'message';
         const dataLines: string[] = [];
@@ -118,11 +136,13 @@ export async function streamAnalysis(
       }
     }
   } catch (err) {
-    if ((err as Error).name === 'AbortError') {
+    if ((err as Error).name === 'AbortError' || signal?.aborted) {
       handlers.onDone();
       return;
     }
     handlers.onError(err as Error);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 

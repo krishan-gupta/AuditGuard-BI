@@ -120,13 +120,17 @@ export function DatasetPanel({
           }`}
         >
           <Upload className="w-4 h-4 text-zinc-400 mb-1.5" />
-          <span className="text-xs font-medium text-zinc-200">
-            {loadingDataset ? 'Profiling dataset...' : 'Drop CSV or click to upload'}
+          <span className="text-xs font-medium text-zinc-200 text-center">
+            {loadingDataset
+              ? 'Profiling & generating questions...'
+              : 'Drop CSV or Excel (.xlsx) to upload'}
           </span>
-          <span className="text-[10px] text-zinc-500 mt-0.5">Max 50MB • UTF-8 / Latin-1</span>
+          <span className="text-[10px] text-zinc-500 mt-0.5">
+            Max 50MB • CSV, XLSX, XLS
+          </span>
           <input
             type="file"
-            accept=".csv"
+            accept=".csv,.xlsx,.xls"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

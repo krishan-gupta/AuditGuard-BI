@@ -10,6 +10,7 @@ import {
   fetchHealth,
   fetchPresets,
   loadPresetDataset,
+  stopAnalysis,
   streamAnalysis,
   uploadDataset,
 } from './services/api';
@@ -43,6 +44,7 @@ export function App() {
   const [totalTokens, setTotalTokens] = useState({ prompt: 0, completion: 0 });
 
   const abortRef = useRef<AbortController | null>(null);
+  const activeRunIdRef = useRef(0);
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {});
@@ -94,6 +96,9 @@ export function App() {
     const activeQuery = (customQuery ?? query).trim();
     if (!activeQuery) return;
 
+    abortRef.current?.abort();
+    const runId = ++activeRunIdRef.current;
+
     resetAnalysisState();
     setRunning(true);
     const controller = new AbortController();
@@ -105,6 +110,7 @@ export function App() {
       compareMode,
       {
         onTraceStep: (ev) => {
+          if (activeRunIdRef.current !== runId) return;
           setTraceEvents((prev) => [...prev, ev]);
           setTotalLatencyMs((prev) => prev + (ev.latency_ms || 0));
           setTotalTokens((prev) => ({
@@ -113,18 +119,22 @@ export function App() {
           }));
         },
         onBaselineResult: (res) => {
+          if (activeRunIdRef.current !== runId) return;
           setBaselineResult(res);
         },
         onFinalResult: (res) => {
+          if (activeRunIdRef.current !== runId) return;
           setFinalReport(res.final_report);
           setInitialSnapshot(res.initial_snapshot);
           setTotalLatencyMs(res.total_latency_ms);
           setTotalTokens(res.total_tokens);
         },
         onDone: () => {
+          if (activeRunIdRef.current !== runId) return;
           setRunning(false);
         },
         onError: (err) => {
+          if (activeRunIdRef.current !== runId) return;
           setErrorMsg(err.message);
           setRunning(false);
         },
@@ -134,8 +144,26 @@ export function App() {
   };
 
   const handleStop = () => {
+    activeRunIdRef.current += 1;
     abortRef.current?.abort();
+    abortRef.current = null;
+    if (session) {
+      stopAnalysis(session.session_id);
+    }
     setRunning(false);
+    setTraceEvents((prev) => [
+      ...prev,
+      {
+        step_id: `stop-${Date.now()}`,
+        node: 'finalize',
+        status: 'warning',
+        title: 'Stopped by User',
+        summary: 'Analysis stream and backend pipeline halted.',
+        payload: {},
+        latency_ms: 0,
+        tokens: { prompt: 0, completion: 0 },
+      },
+    ]);
   };
 
   const handleExportMd = async () => {

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import io
+from unittest.mock import patch
 
 import pandas as pd
+from fastapi.testclient import TestClient
 
 from backend.agents.profiler import profile_csv
+from backend.main import app
 
 
 def test_profiler_detects_uci_style_traps(tmp_path: Path):
@@ -60,3 +64,38 @@ def test_profiler_detects_uci_style_traps(tmp_path: Path):
     assert profile.domain_roles.invoice_col == "InvoiceNo"
     assert profile.domain_roles.quantity_col == "Quantity"
     assert profile.domain_roles.customer_col == "CustomerID"
+
+
+def test_excel_upload_generates_tailored_questions():
+    df = pd.DataFrame(
+        {
+            "campaign": ["TikTok", "TikTok", "Search", "Search", "Email"],
+            "device": ["Mobile", "Desktop", "Mobile", "Desktop", "Desktop"],
+            "ad_spend": [120.0, 250.0, 400.0, 500.0, 9000.0],
+            "conversions": [4, 10, 12, 20, 45],
+        }
+    )
+    buf = io.BytesIO()
+    df.to_excel(buf, index=False)
+
+    client = TestClient(app)
+    with patch("backend.agents.analyst.invoke_structured_llm", side_effect=RuntimeError("offline")):
+        resp = client.post(
+            "/api/datasets/upload",
+            files={
+                "file": (
+                    "ad_performance.xlsx",
+                    buf.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["filename"] == "ad_performance.xlsx"
+    assert data["profile"]["row_count"] == 5
+    queries = data["suggested_queries"]
+    assert len(queries) >= 2
+    joined = " ".join(queries).lower()
+    assert "ad_spend" in joined or "campaign" in joined

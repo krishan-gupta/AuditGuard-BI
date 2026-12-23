@@ -48,6 +48,7 @@ def build_chat_model(
         api_key=cfg.llm_api_key,
         base_url=cfg.resolved_base_url(),
         temperature=temperature,
+        max_tokens=4096,
         default_headers=default_headers or None,
     )
 
@@ -74,7 +75,13 @@ def _strip_json_fences(text: str) -> str:
     cleaned = text.strip()
     match = re.search(r"```(?:json)?\s*(.*?)```", cleaned, re.DOTALL | re.IGNORECASE)
     if match:
-        return match.group(1).strip()
+        cleaned = match.group(1).strip()
+    cleaned = cleaned.lstrip(":, \t\r\n")
+    # Extract outermost JSON object if prose surrounds it
+    first_brace = cleaned.find("{")
+    last_brace = cleaned.rfind("}")
+    if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+        return cleaned[first_brace : last_brace + 1]
     return cleaned
 
 

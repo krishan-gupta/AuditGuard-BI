@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import operator
+import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Annotated, Any, TypedDict
@@ -13,6 +14,33 @@ from backend.agents.analyst import generate_analysis_code, synthesize_insight
 from backend.agents.critic import audit_analysis
 from backend.config import get_settings
 from backend.sandbox import execute_in_sandbox, sanitize_json
+
+_CANCEL_LOCK = threading.Lock()
+_CANCELLED_SESSIONS: set[str] = set()
+
+
+class RunCancelledError(Exception):
+    """Raised when an active analysis run is stopped by the user."""
+
+
+def mark_session_cancelled(session_id: str) -> None:
+    with _CANCEL_LOCK:
+        _CANCELLED_SESSIONS.add(session_id)
+
+
+def clear_session_cancelled(session_id: str) -> None:
+    with _CANCEL_LOCK:
+        _CANCELLED_SESSIONS.discard(session_id)
+
+
+def is_session_cancelled(session_id: str) -> bool:
+    with _CANCEL_LOCK:
+        return session_id in _CANCELLED_SESSIONS
+
+
+def _check_cancelled(state: "AgentState") -> None:
+    if is_session_cancelled(state["session_id"]):
+        raise RunCancelledError("Analysis stopped by user.")
 
 
 class TraceEvent(TypedDict):
@@ -96,6 +124,7 @@ def _make_event(
 
 def analyst_code_node(state: AgentState) -> dict[str, Any]:
     """Generate initial Pandas/SciPy code, repair traceback, or revise per Critic."""
+    _check_cancelled(state)
     is_repair = bool(state.get("execution_error"))
     is_revision = bool(state.get("critic_feedback")) and not is_repair
 
@@ -155,6 +184,7 @@ def analyst_code_node(state: AgentState) -> dict[str, Any]:
 
 def sandbox_execute_node(state: AgentState) -> dict[str, Any]:
     """Execute generated code in the AST-hardened multiprocessing sandbox."""
+    _check_cancelled(state)
     settings = get_settings()
     code = state.get("generated_code", "")
     if not code:
@@ -222,6 +252,7 @@ def sandbox_execute_node(state: AgentState) -> dict[str, Any]:
 
 def analyst_synthesize_node(state: AgentState) -> dict[str, Any]:
     """Synthesize natural-language insight from verified sandbox output."""
+    _check_cancelled(state)
     try:
         call_res = synthesize_insight(
             user_query=state["user_query"],
@@ -284,6 +315,7 @@ def analyst_synthesize_node(state: AgentState) -> dict[str, Any]:
 
 def critic_audit_node(state: AgentState) -> dict[str, Any]:
     """Agent 3: Adversarial 6-Trap Statistical & Business-Logic Audit."""
+    _check_cancelled(state)
     settings = get_settings()
     current_critic_count = state.get("critic_retry_count", 0)
 

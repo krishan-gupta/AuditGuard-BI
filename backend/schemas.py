@@ -130,3 +130,9 @@ class ExportMarkdownRequest(BaseModel):
     profile: dict[str, Any]
     final_report: dict[str, Any]
     trace_events: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class SuggestedQuestionsResponse(BaseModel):
+    questions: list[str] = Field(
+        description="3-4 concise, specific business intelligence & data-audit questions tailored to this dataset's columns and warnings"
+    )

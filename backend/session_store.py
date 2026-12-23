@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from backend.agents.profiler import profile_csv
+import pandas as pd
+
+from backend.agents.analyst import suggest_questions_for_dataset
+from backend.agents.profiler import compact_profile_for_prompt, profile_csv
 from backend.config import get_settings
 from backend.schemas import DatasetProfile
 
@@ -108,21 +112,32 @@ class SessionStore:
         settings.sessions_dir.mkdir(parents=True, exist_ok=True)
         session_id = uuid.uuid4().hex[:12]
         safe_name = Path(filename).name or "dataset.csv"
-        dest = settings.sessions_dir / f"{session_id}_{safe_name}"
-        dest.write_bytes(content)
+        ext = Path(safe_name).suffix.lower()
+
+        if ext in {".xlsx", ".xls"}:
+            df = pd.read_excel(io.BytesIO(content))
+            if df.empty and len(df.columns) == 0:
+                raise ValueError("Uploaded Excel sheet is empty.")
+            dest = settings.sessions_dir / f"{session_id}_{Path(safe_name).stem}.csv"
+            df.to_csv(dest, index=False, encoding="utf-8")
+        else:
+            dest = settings.sessions_dir / f"{session_id}_{safe_name}"
+            dest.write_bytes(content)
 
         profile, preview_rows = profile_csv(dest)
-        default_queries = [
-            "What are the top drivers of revenue or conversion, and are there any data traps?",
-            "Compare mean vs median performance across the main segments.",
-        ]
+        profile_summary = compact_profile_for_prompt(profile)
+        suggested_queries = suggest_questions_for_dataset(
+            profile=profile,
+            profile_summary=profile_summary,
+            preview_rows=preview_rows,
+        )
         sess = SessionData(
             session_id=session_id,
             filename=safe_name,
             csv_path=str(dest),
             profile=profile,
             preview_rows=preview_rows,
-            suggested_queries=default_queries,
+            suggested_queries=suggested_queries,
         )
         self._sessions[session_id] = sess
         return sess

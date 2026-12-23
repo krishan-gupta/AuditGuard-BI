@@ -80,7 +80,56 @@ BLOCKED_PANDAS_IO_METHODS = frozenset(
     }
 )
 
+SAFE_INTERNAL_IMPORT_PREFIXES = (
+    "pandas",
+    "numpy",
+    "scipy",
+    "math",
+    "datetime",
+    "re",
+    "collections",
+    "itertools",
+    "functools",
+    "warnings",
+    "operator",
+    "numbers",
+    "decimal",
+    "fractions",
+    "statistics",
+    "copy",
+    "enum",
+    "typing",
+    "abc",
+    "dateutil",
+    "pytz",
+    "tzdata",
+    "zoneinfo",
+    "_strptime",
+    "calendar",
+    "time",
+    "locale",
+    "unicodedata",
+)
+
+_REAL_IMPORT = __import__
+
+
+def _safe_internal_import(
+    name: str,
+    globals: dict[str, Any] | None = None,
+    locals: dict[str, Any] | None = None,
+    fromlist: tuple[str, ...] = (),
+    level: int = 0,
+) -> Any:
+    """Allow only internal Pandas/NumPy/SciPy lazy stdlib imports; block everything else."""
+    root = name.split(".")[0]
+    if root in SAFE_INTERNAL_IMPORT_PREFIXES:
+        return _REAL_IMPORT(name, globals, locals, fromlist, level)
+    raise ImportError(f"Import of '{name}' is blocked in sandbox.")
+
+
 SAFE_BUILTINS = {
+    "__import__": _safe_internal_import,
     "abs": abs,
     "all": all,
     "any": any,

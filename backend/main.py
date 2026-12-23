@@ -6,14 +6,21 @@ import asyncio
 import json
 from typing import Any, AsyncGenerator
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 
 from backend.agents.profiler import compact_profile_for_prompt
 from backend.baseline import run_naive_baseline
 from backend.config import get_settings
-from backend.graph import build_guardrail_graph, create_initial_state
+from backend.graph import (
+    RunCancelledError,
+    build_guardrail_graph,
+    clear_session_cancelled,
+    create_initial_state,
+    is_session_cancelled,
+    mark_session_cancelled,
+)
 from backend.pdf_report import generate_audit_pdf
 from backend.sandbox import sanitize_json
 from backend.schemas import AnalyzeRequest, ExportMarkdownRequest
@@ -72,8 +79,12 @@ async def list_presets() -> list[dict[str, Any]]:
 @app.post("/api/datasets/upload")
 async def upload_dataset(file: UploadFile = File(...)) -> dict[str, Any]:
     cfg = get_settings()
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Only .csv files are supported.")
+    fname = (file.filename or "").lower()
+    if not fname or not fname.endswith((".csv", ".xlsx", ".xls")):
+        raise HTTPException(
+            status_code=400,
+            detail="Only .csv, .xlsx, and .xls files are supported.",
+        )
 
     content = await file.read()
     max_bytes = cfg.max_upload_mb * 1024 * 1024
@@ -83,12 +94,14 @@ async def upload_dataset(file: UploadFile = File(...)) -> dict[str, Any]:
             detail=f"File exceeds {cfg.max_upload_mb}MB upload limit.",
         )
     if len(content) == 0:
-        raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     try:
-        sess = session_store.create_from_upload(file.filename, content)
+        sess = await asyncio.to_thread(
+            session_store.create_from_upload, file.filename or "dataset.csv", content
+        )
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse CSV: {exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Failed to parse dataset: {exc}") from exc
 
     return {
         "session_id": sess.session_id,
@@ -130,14 +143,21 @@ async def get_preview(session_id: str) -> dict[str, Any]:
     }
 
 
+@app.post("/api/analyze/stop/{session_id}")
+async def stop_analyze(session_id: str) -> dict[str, Any]:
+    mark_session_cancelled(session_id)
+    return {"ok": True, "session_id": session_id}
+
+
 @app.post("/api/analyze/stream")
-async def analyze_stream(req: AnalyzeRequest) -> StreamingResponse:
+async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResponse:
     sess = session_store.get(req.session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found.")
     if not req.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
+    clear_session_cancelled(sess.session_id)
     profile_summary = compact_profile_for_prompt(sess.profile)
     sample_rows = sess.preview_rows[:3]
     col_names = [c.name for c in sess.profile.columns]
@@ -186,10 +206,15 @@ async def analyze_stream(req: AnalyzeRequest) -> StreamingResponse:
 
         final_state: dict[str, Any] = dict(initial_state)
         all_events: list[dict[str, Any]] = []
+        stopped = False
 
         # Stream LangGraph node updates
         try:
             async for chunk in graph.astream(initial_state, stream_mode="updates"):
+                if is_session_cancelled(sess.session_id) or await request.is_disconnected():
+                    mark_session_cancelled(sess.session_id)
+                    stopped = True
+                    break
                 for _node_name, node_update in chunk.items():
                     if not isinstance(node_update, dict):
                         continue
@@ -203,6 +228,8 @@ async def analyze_stream(req: AnalyzeRequest) -> StreamingResponse:
                             final_state["all_traps_caught"] = existing + list(v)
                         else:
                             final_state[k] = v
+        except RunCancelledError:
+            stopped = True
         except Exception as exc:
             err_ev = {
                 "step_id": "graph_err",
@@ -229,6 +256,12 @@ async def analyze_stream(req: AnalyzeRequest) -> StreamingResponse:
                 "final_code": final_state.get("generated_code", ""),
                 "traps_caught": [],
             }
+
+        if stopped or is_session_cancelled(sess.session_id) or await request.is_disconnected():
+            if baseline_task is not None and not baseline_task.done():
+                baseline_task.cancel()
+            clear_session_cancelled(sess.session_id)
+            return
 
         if baseline_task is not None:
             try:

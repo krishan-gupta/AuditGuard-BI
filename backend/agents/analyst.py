@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from typing import Any
 
 from backend.config import Settings, get_settings
 from backend.llm_client import LLMCallResult, invoke_structured_llm
-from backend.schemas import AnalystCodeResponse, AnalystInsightResponse
+from backend.schemas import (
+    AnalystCodeResponse,
+    AnalystInsightResponse,
+    DatasetProfile,
+    SuggestedQuestionsResponse,
+)
 
 
 def _strip_colon_prefix(text: str) -> str:
@@ -19,6 +25,86 @@ def _strip_colon_prefix(text: str) -> str:
     while cleaned and cleaned[0] in (":", ","):
         cleaned = cleaned[1:].lstrip(" \t\r\n")
     return cleaned
+
+
+def _rewrite_safe_imports(code: str) -> str:
+    """Safely rewrite/strip pre-injected data-science imports using AST line ranges.
+
+    Dangerous imports (os, sys, subprocess, socket, etc.) are intentionally NOT touched
+    so the sandbox AST security validator still catches and blocks them.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        # Fallback: strip obvious safe boilerplate imports even if later code has a syntax error
+        return re.sub(
+            r"^[ \t]*(?:import\s+(?:pandas|numpy|math|scipy(?:\.stats)?|warnings|matplotlib(?:\.\w+)?|seaborn)(?:[^\n]*)?|from\s+(?:pandas|numpy|math|scipy(?:\.stats)?|warnings|matplotlib(?:\.\w+)?|seaborn)\s+import\s+[^\n]*)$",
+            "",
+            code,
+            flags=re.MULTILINE,
+        ).strip()
+
+    lines = code.splitlines()
+    replacements: list[tuple[int, int, list[str]]] = []
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            new_lines: list[str] = []
+            handled_all = True
+            indent = " " * node.col_offset
+            for alias in node.names:
+                mod = alias.name
+                asname = alias.asname or mod.split(".")[0]
+                if mod == "pandas":
+                    if asname != "pd":
+                        new_lines.append(f"{indent}{asname} = pd")
+                elif mod == "numpy":
+                    if asname != "np":
+                        new_lines.append(f"{indent}{asname} = np")
+                elif mod == "math":
+                    if asname != "math":
+                        new_lines.append(f"{indent}{asname} = math")
+                elif mod == "scipy.stats":
+                    if asname != "scipy_stats":
+                        new_lines.append(f"{indent}{asname} = scipy_stats")
+                elif mod in {"scipy", "warnings"} or mod.startswith(("matplotlib", "seaborn")):
+                    continue
+                else:
+                    handled_all = False
+                    break
+            if handled_all and node.lineno and node.end_lineno:
+                replacements.append((node.lineno, node.end_lineno, new_lines))
+
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            indent = " " * node.col_offset
+            new_lines = []
+            handled = False
+            if mod == "scipy" and all(a.name == "stats" for a in node.names):
+                for a in node.names:
+                    asname = a.asname or "stats"
+                    if asname != "scipy_stats":
+                        new_lines.append(f"{indent}{asname} = scipy_stats")
+                handled = True
+            elif mod == "scipy.stats":
+                for a in node.names:
+                    if a.name != "*":
+                        asname = a.asname or a.name
+                        new_lines.append(f"{indent}{asname} = scipy_stats.{a.name}")
+                handled = True
+            elif mod in {"pandas", "numpy", "math", "warnings"} or mod.startswith(("matplotlib", "seaborn")):
+                handled = True
+
+            if handled and node.lineno and node.end_lineno:
+                replacements.append((node.lineno, node.end_lineno, new_lines))
+
+    if not replacements:
+        return code
+
+    for start_ln, end_ln, new_lines in sorted(replacements, key=lambda x: x[0], reverse=True):
+        lines[start_ln - 1 : end_ln] = new_lines
+
+    return "\n".join(lines).strip()
 
 
 def clean_generated_code(code: str) -> str:
@@ -32,15 +118,16 @@ def clean_generated_code(code: str) -> str:
     else:
         cleaned = re.sub(r"^```(?:python|py)?\s*\n?", "", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(r"\n?```\s*$", "", cleaned)
-    cleaned = _strip_colon_prefix(cleaned).strip()
-    # Strip harmless imports of modules already injected into the sandbox (pd, np, math, scipy_stats)
-    cleaned = re.sub(
-        r"^(?:import\s+(?:pandas|numpy|math|scipy)(?:\s+as\s+\w+)?|from\s+scipy(?:\.stats)?\s+import\s+[\w,\s]+)\s*$",
-        "",
-        cleaned,
-        flags=re.MULTILINE,
-    ).strip()
-    return cleaned
+    cleaned = _strip_colon_prefix(cleaned).replace("\r\n", "\n").strip()
+    if "\\n" in cleaned and cleaned.count("\n") <= 2:
+        cleaned = cleaned.replace("\\n", "\n").replace("\\t", "\t")
+    else:
+        try:
+            ast.parse(cleaned)
+        except SyntaxError as exc:
+            if "line continuation" in (exc.msg or "") and "\\n" in cleaned:
+                cleaned = cleaned.replace("\\n", "\n").replace("\\t", "\t")
+    return _rewrite_safe_imports(cleaned)
 
 ANALYST_CODE_SYSTEM_PROMPT = """You are Agent 2: Growth & Revenue Analyst in an Autonomous BI Guardrail system.
 Your job is to write clean, rigorous Pandas & SciPy Python code to answer the user's business question accurately.
@@ -54,8 +141,9 @@ SANDBOX CONTRACT (CRITICAL):
    - `math`: Python math module
    - `result`: an empty dict `{}` that your code MUST populate
 2. Do NOT call `open()`, `eval()`, `exec()`, `getattr()`, `to_csv()`, `read_csv()`, or any dunder attributes (`__...__`).
-3. Cast NumPy scalars (`np.int64`, `np.float64`) to native Python `int` / `float` when needed. NEVER call `np.isnan()` on strings, dicts, or mixed types (use `pd.isna(x)` if checking for nulls); the sandbox automatically converts `NaN`/`Inf` to `None`.
-4. Populate `result` with this exact structure:
+3. Never pass a `pd.Series` to `int()` or `float()` (always aggregate with `.sum()`/`.mean()`/`.iloc[0]` first), and NEVER call `np.isnan()` on strings, dicts, or mixed types (use `pd.isna(x)` if checking for nulls); the sandbox automatically converts NumPy scalars and `NaN`/`Inf` to JSON.
+4. Keep `python_code` concise (under 45 lines, no verbose comments) and NEVER put literal newlines inside single/double-quoted Python strings (`'...'` or `"..."`).
+5. Populate `result` with this exact structure:
    result = {
        "metrics": { ... },           # Key scalar summary numbers
        "table": [ ... ],             # List of dicts (max 25 rows) for the Data Table tab
@@ -129,6 +217,36 @@ def generate_analysis_code(
     res.parsed.plan = _strip_colon_prefix(res.parsed.plan)
     res.parsed.assumptions = [_strip_colon_prefix(a) for a in res.parsed.assumptions]
     res.parsed.python_code = clean_generated_code(res.parsed.python_code)
+
+    # Pre-sandbox AST syntax check: if LLM emitted a SyntaxError (e.g. broken quote/newline),
+    # repair it once before spending the graph's runtime-repair budget.
+    try:
+        ast.parse(res.parsed.python_code)
+    except SyntaxError as syn_err:
+        repair_prompt = (
+            f"{user_prompt}\n\n"
+            f"YOUR GENERATED CODE HAS A SYNTAX ERROR: SyntaxError at line {syn_err.lineno}: {syn_err.msg}\n"
+            f"BROKEN CODE:\n```python\n{res.parsed.python_code}\n```\n"
+            "Return a clean, concise (<45 lines), syntactically valid Python script fixing this SyntaxError."
+        )
+        rep = invoke_structured_llm(
+            model_name=cfg.analyst_model,
+            schema=AnalystCodeResponse,
+            system_prompt=ANALYST_CODE_SYSTEM_PROMPT,
+            user_prompt=repair_prompt,
+            settings=cfg,
+            temperature=0.0,
+        )
+        rep.parsed.plan = _strip_colon_prefix(rep.parsed.plan) or res.parsed.plan
+        rep.parsed.assumptions = [_strip_colon_prefix(a) for a in rep.parsed.assumptions]
+        rep.parsed.python_code = clean_generated_code(rep.parsed.python_code)
+        rep.latency_ms += res.latency_ms
+        rep.tokens = {
+            "prompt": res.tokens["prompt"] + rep.tokens["prompt"],
+            "completion": res.tokens["completion"] + rep.tokens["completion"],
+        }
+        return rep
+
     return res
 
 
@@ -143,10 +261,16 @@ def synthesize_insight(
     """Synthesize headline, bulleted insights, and recommended action from sandbox output."""
     cfg = settings or get_settings()
 
+    compact_output = {
+        "metrics": execution_output.get("metrics", {}),
+        "table": (execution_output.get("table") or [])[:15],
+        "statistical_tests": execution_output.get("statistical_tests", []),
+    }
+
     user_prompt = (
         f"USER QUERY:\n{user_query}\n\n"
         f"DATASET WARNINGS:\n{json.dumps(profile_summary.get('warnings', []), indent=2)}\n\n"
-        f"EXECUTION OUTPUT (result dict):\n{json.dumps(execution_output, indent=2)}\n\n"
+        f"EXECUTION OUTPUT (result dict):\n{json.dumps(compact_output, indent=2)}\n\n"
         f"STDOUT:\n{stdout or '(none)'}\n\n"
         + (f"CRITIC CONTEXT ADDRESSED:\n{critic_feedback}\n" if critic_feedback else "")
     )
@@ -164,3 +288,106 @@ def synthesize_insight(
     res.parsed.recommended_action = _strip_colon_prefix(res.parsed.recommended_action)
     res.parsed.caveats = [_strip_colon_prefix(c) for c in res.parsed.caveats]
     return res
+
+
+def _fallback_suggested_questions(profile: DatasetProfile) -> list[str]:
+    """Deterministic schema-aware fallback questions when LLM is unavailable."""
+    roles = profile.domain_roles
+    num_cols = [c.name for c in profile.columns if c.numeric_stats is not None]
+    cat_cols = [
+        c.name
+        for c in profile.columns
+        if c.numeric_stats is None and 2 <= c.unique_count <= 50
+    ]
+
+    metric = roles.price_or_revenue_col or (num_cols[0] if num_cols else "key metrics")
+    segment = (
+        roles.segment_cols[0]
+        if roles.segment_cols
+        else (cat_cols[0] if cat_cols else None)
+    )
+
+    questions: list[str] = []
+    if segment:
+        questions.append(
+            f"Which {segment} has the highest average {metric}, and do extreme outliers skew the mean vs. median?"
+        )
+    else:
+        questions.append(
+            f"What is the distribution (mean, median, p99) of {metric}, and are there extreme outliers?"
+        )
+
+    warning_cats = {w.category for w in profile.warnings}
+    if "T1_CANCELLATION_LEAK" in warning_cats:
+        questions.append(
+            f"How much do cancellations or negative quantities impact total {metric}?"
+        )
+    elif "T4_MISSING_ID_BIAS" in warning_cats and roles.customer_col:
+        questions.append(
+            f"Are missing {roles.customer_col} values concentrated in one segment, and how does that affect {metric}?"
+        )
+    elif len(roles.segment_cols) >= 2:
+        questions.append(
+            f"Compare {metric} across {roles.segment_cols[0]} stratified by {roles.segment_cols[1]} to check for Simpson's Paradox."
+        )
+    elif len(num_cols) >= 2:
+        questions.append(
+            f"Is there a statistically significant correlation between {num_cols[0]} and {num_cols[1]}?"
+        )
+
+    if roles.date_col:
+        questions.append(
+            f"How has {metric} trended over {roles.date_col}, and are peaks driven by seasonality?"
+        )
+    elif segment:
+        questions.append(
+            f"Which {segment} segments have small sample sizes (n < 30) that make comparisons unreliable?"
+        )
+
+    return questions[:3]
+
+
+SUGGEST_QUESTIONS_SYSTEM_PROMPT = """You are a senior Business Intelligence strategist.
+Given a dataset's profiled schema, domain roles, health warnings, and 3 sample rows, generate 3 concise, high-impact business & data-audit questions a user should ask about THIS specific dataset.
+Rules:
+- Reference the dataset's ACTUAL column names and business concepts (e.g., actual segment/metric columns).
+- Naturally probe any flagged traps (outliers, cancellations/returns, small sample segments, missing IDs, confounding dimensions, seasonality).
+- Each question must be 1 crisp sentence (under 18 words) suitable for a clickable UI chip.
+"""
+
+
+def suggest_questions_for_dataset(
+    profile: DatasetProfile,
+    profile_summary: dict[str, Any],
+    preview_rows: list[dict[str, Any]],
+    settings: Settings | None = None,
+) -> list[str]:
+    """Inspect a newly uploaded dataset and generate 3 tailored suggested questions."""
+    cfg = settings or get_settings()
+    if not cfg.llm_api_key:
+        return _fallback_suggested_questions(profile)
+
+    try:
+        user_prompt = (
+            f"PROFILE SUMMARY:\n{json.dumps(profile_summary, indent=2)}\n\n"
+            f"SAMPLE ROWS (first 3):\n{json.dumps(preview_rows[:3], indent=2)}"
+        )
+        res = invoke_structured_llm(
+            model_name=cfg.analyst_model,
+            schema=SuggestedQuestionsResponse,
+            system_prompt=SUGGEST_QUESTIONS_SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            settings=cfg,
+            temperature=0.2,
+        )
+        cleaned = [
+            _strip_colon_prefix(q).strip()
+            for q in (res.parsed.questions or [])
+            if isinstance(q, str) and q.strip()
+        ]
+        if cleaned:
+            return cleaned[:4]
+    except Exception:
+        pass
+
+    return _fallback_suggested_questions(profile)
