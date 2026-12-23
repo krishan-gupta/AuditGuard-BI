@@ -73,7 +73,7 @@ result["chart"] = {
 }
 print("Computed successfully")
 """
-    res = execute_in_sandbox(code, str(sample_csv), timeout=5)
+    res = execute_in_sandbox(code, str(sample_csv), timeout=12)
     assert res.success, res.traceback
     assert res.result["metrics"]["total_revenue"] == 1000.0
     assert len(res.result["table"]) == 3

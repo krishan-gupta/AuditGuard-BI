@@ -14,7 +14,7 @@ from backend.sandbox import execute_in_sandbox, sanitize_json
 from backend.schemas import AnalystCodeResponse, AnalystInsightResponse
 
 BASELINE_CODE_SYSTEM_PROMPT = """You are a fast Business Intelligence data analyst.
-Write a Python script to answer the user's question using the provided CSV columns and sample rows.
+Write a valid, complete Python 3 script (with balanced brackets, parentheses, and quotes—never truncate or use `...`) to answer the user's question using the provided CSV columns and sample rows.
 Do NOT write `import` statements (`df`, `pd`, `np`, `scipy_stats`, `math`, and `result` are already injected).
 Populate `result` with:
 - `metrics`: dict of key numbers
@@ -53,7 +53,7 @@ def run_naive_baseline(
             system_prompt=BASELINE_CODE_SYSTEM_PROMPT,
             user_prompt=code_prompt,
             settings=cfg,
-            temperature=0.1,
+            temperature=0.0,
         )
         total_prompt += code_res.tokens["prompt"]
         total_completion += code_res.tokens["completion"]
@@ -113,7 +113,7 @@ def run_naive_baseline(
                 f"EXECUTION OUTPUT:\n{json.dumps(sb_res.result, indent=2)}"
             ),
             settings=cfg,
-            temperature=0.1,
+            temperature=0.0,
         )
         total_prompt += synth_res.tokens["prompt"]
         total_completion += synth_res.tokens["completion"]

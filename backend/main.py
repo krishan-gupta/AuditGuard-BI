@@ -14,6 +14,7 @@ from backend.agents.profiler import compact_profile_for_prompt
 from backend.baseline import run_naive_baseline
 from backend.config import get_settings
 from backend.graph import build_guardrail_graph, create_initial_state
+from backend.pdf_report import generate_audit_pdf
 from backend.sandbox import sanitize_json
 from backend.schemas import AnalyzeRequest, ExportMarkdownRequest
 from backend.session_store import PRESET_CATALOG, session_store
@@ -353,130 +354,14 @@ async def export_markdown(req: ExportMarkdownRequest) -> Response:
     )
 
 
-def _pdf_safe(text: Any) -> str:
-    """Sanitize text for built-in PDF latin-1 fonts."""
-    s = str(text or "")
-    s = s.replace("\u2014", "-").replace("\u2013", "-").replace("\u2022", "*")
-    s = s.replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
-    return s.encode("latin-1", "replace").decode("latin-1")
-
-
 @app.post("/api/export/pdf")
 async def export_pdf(req: ExportMarkdownRequest) -> Response:
-    from fpdf import FPDF
-
-    report = req.final_report or {}
-    profile = req.profile or {}
-    warnings = profile.get("warnings", []) or []
-    traps = report.get("traps_caught", []) or []
-    insights = report.get("insight", []) or []
-    metrics = report.get("metrics", {}) or {}
-    stat_tests = report.get("statistical_tests", []) or []
-
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=15)
-    pdf.add_page()
-
-    # Title
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, "Autonomous BI Guardrail - Audit Report", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(2)
-
-    # Metadata
-    pdf.set_font("Helvetica", "", 10)
-    status_label = report.get("status_label", report.get("verification_status", "Unknown"))
-    pdf.set_x(pdf.l_margin)
-    pdf.multi_cell(0, 6, _pdf_safe(f"Query: {req.query}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_x(pdf.l_margin)
-    pdf.multi_cell(0, 6, _pdf_safe(f"Verification Status: {status_label}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_x(pdf.l_margin)
-    pdf.multi_cell(
-        0,
-        6,
-        _pdf_safe(f"Dataset: {profile.get('row_count', '?')} rows x {profile.get('col_count', '?')} columns"),
-        new_x="LMARGIN",
-        new_y="NEXT",
+    pdf_bytes = generate_audit_pdf(
+        session_id=req.session_id,
+        query=req.query,
+        profile=req.profile or {},
+        report=req.final_report or {},
     )
-    pdf.ln(4)
-
-    # Section 1: Profiler Warnings
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, "1. Agent 1 - Dataset Health Warnings", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "", 10)
-    if warnings:
-        for w in warnings:
-            sev = str(w.get("severity", "info")).upper()
-            pdf.set_x(pdf.l_margin)
-            pdf.multi_cell(
-                0,
-                5.5,
-                _pdf_safe(f"- [{sev}] {w.get('title', '')}: {w.get('detail', '')}"),
-                new_x="LMARGIN",
-                new_y="NEXT",
-            )
-    else:
-        pdf.cell(0, 6, "- No dataset health warnings flagged.", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
-
-    # Section 2: Traps Caught
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, "2. Traps Caught by Critic (Agent 3)", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "", 10)
-    if traps:
-        for t in traps:
-            pdf.set_x(pdf.l_margin)
-            pdf.multi_cell(0, 6, _pdf_safe(f"- {t}"), new_x="LMARGIN", new_y="NEXT")
-    else:
-        pdf.cell(0, 6, "- None (verified on first pass).", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
-
-    # Section 3: Executive Answer
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, "3. Verified Executive Answer", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "B", 10)
-    pdf.set_x(pdf.l_margin)
-    pdf.multi_cell(0, 6, _pdf_safe(f"Headline: {report.get('headline', '')}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(1)
-    pdf.set_font("Helvetica", "", 10)
-    for item in insights:
-        pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(0, 5.5, _pdf_safe(f"- {item}"), new_x="LMARGIN", new_y="NEXT")
-    if report.get("recommended_action"):
-        pdf.ln(1)
-        pdf.set_font("Helvetica", "B", 10)
-        pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(
-            0,
-            5.5,
-            _pdf_safe(f"Recommended Action: {report['recommended_action']}"),
-            new_x="LMARGIN",
-            new_y="NEXT",
-        )
-
-    # Section 4: Key Metrics & Statistical Tests (executive summary, no raw code)
-    if metrics or stat_tests:
-        pdf.ln(3)
-        pdf.set_font("Helvetica", "B", 12)
-        pdf.cell(0, 8, "4. Key Metrics & Statistical Verification", new_x="LMARGIN", new_y="NEXT")
-        pdf.set_font("Helvetica", "", 10)
-        for k, v in list(metrics.items())[:12]:
-            pdf.set_x(pdf.l_margin)
-            pdf.multi_cell(0, 5.5, _pdf_safe(f"- {k}: {v}"), new_x="LMARGIN", new_y="NEXT")
-        for st in stat_tests:
-            test_name = st.get("test", "Test")
-            stat_val = st.get("stat")
-            p_val = st.get("p_value")
-            note = st.get("note", "")
-            pdf.set_x(pdf.l_margin)
-            pdf.multi_cell(
-                0,
-                5.5,
-                _pdf_safe(f"- {test_name} (stat={stat_val}, p={p_val}): {note}"),
-                new_x="LMARGIN",
-                new_y="NEXT",
-            )
-
-    pdf_bytes = bytes(pdf.output())
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
