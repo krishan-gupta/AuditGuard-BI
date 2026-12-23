@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Check,
@@ -20,27 +20,58 @@ interface AgentTracePanelProps {
   running: boolean;
 }
 
-function TraceCard({ event }: { event: TraceEvent }) {
+function TraceCard({
+  event,
+  forceExpanded,
+}: {
+  event: TraceEvent;
+  forceExpanded: boolean | null;
+}) {
   const [open, setOpen] = useState(
-    event.status === 'rejected' || event.status === 'error',
+    event.status === 'rejected' || event.status === 'error' || event.node === 'critic',
   );
   const [copied, setCopied] = useState(false);
 
-  const code =
-    typeof event.payload?.python_code === 'string'
-      ? event.payload.python_code
-      : null;
-  const traceback =
-    typeof event.payload?.traceback === 'string' ? event.payload.traceback : null;
-  const stdout =
-    typeof event.payload?.stdout === 'string' ? event.payload.stdout : null;
-  const traps = Array.isArray(event.payload?.triggered_traps)
-    ? (event.payload.triggered_traps as string[])
+  useEffect(() => {
+    if (forceExpanded !== null) {
+      setOpen(forceExpanded);
+    }
+  }, [forceExpanded]);
+
+  const payload = event.payload || {};
+  const code = typeof payload.python_code === 'string' ? payload.python_code : null;
+  const traceback = typeof payload.traceback === 'string' ? payload.traceback : null;
+  const stdout = typeof payload.stdout === 'string' ? payload.stdout : null;
+  const traps = Array.isArray(payload.triggered_traps)
+    ? (payload.triggered_traps as string[])
     : [];
-  const requiredCheck =
-    typeof event.payload?.required_python_check === 'string'
-      ? event.payload.required_python_check
+  const checksPassed = Array.isArray(payload.audit_checks_passed)
+    ? (payload.audit_checks_passed as string[])
+    : [];
+  const assumptions = Array.isArray(payload.assumptions)
+    ? (payload.assumptions as string[])
+    : [];
+  const draftInsights = Array.isArray(payload.draft_insight)
+    ? (payload.draft_insight as string[])
+    : [];
+  const caveats = Array.isArray(payload.caveats) ? (payload.caveats as string[]) : [];
+  const metrics =
+    payload.metrics && typeof payload.metrics === 'object'
+      ? (payload.metrics as Record<string, unknown>)
       : null;
+  const domainRoles =
+    payload.domain_roles && typeof payload.domain_roles === 'object'
+      ? (payload.domain_roles as Record<string, unknown>)
+      : null;
+  const requiredCheck =
+    typeof payload.required_python_check === 'string'
+      ? payload.required_python_check
+      : null;
+  const recommendedAction =
+    typeof payload.recommended_action === 'string' ? payload.recommended_action : null;
+  const tableRows =
+    typeof payload.table_rows === 'number' ? payload.table_rows : null;
+  const stepTokens = (event.tokens?.prompt || 0) + (event.tokens?.completion || 0);
 
   const badgeStyles =
     event.status === 'approved' || event.status === 'success'
@@ -84,9 +115,23 @@ function TraceCard({ event }: { event: TraceEvent }) {
                   {event.latency_ms}ms
                 </span>
               )}
+              {stepTokens > 0 && (
+                <span className="font-mono text-[10px] opacity-65">
+                  • {stepTokens.toLocaleString()} tok
+                </span>
+              )}
+              {tableRows !== null && (
+                <span className="font-mono text-[10px] opacity-70">
+                  • {tableRows} rows
+                </span>
+              )}
             </div>
             <div className="font-semibold text-zinc-100 mt-0.5">{event.title}</div>
-            <p className="text-[11px] text-zinc-300/90 mt-0.5 line-clamp-2">
+            <p
+              className={`text-[11px] text-zinc-300/90 mt-0.5 ${
+                open ? '' : 'line-clamp-2'
+              }`}
+            >
               {event.summary}
             </p>
           </div>
@@ -112,7 +157,104 @@ function TraceCard({ event }: { event: TraceEvent }) {
       )}
 
       {open && (
-        <div className="mt-2.5 pt-2.5 border-t border-white/10 space-y-2">
+        <div className="mt-2.5 pt-2.5 border-t border-white/10 space-y-2.5">
+          {/* Profiler Domain Roles */}
+          {domainRoles && (
+            <div className="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800 text-[11px] space-y-1">
+              <div className="font-semibold text-zinc-300">Detected Schema Roles</div>
+              <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                {Object.entries(domainRoles)
+                  .filter(([, v]) => v && (!Array.isArray(v) || v.length > 0))
+                  .map(([k, v]) => (
+                    <span
+                      key={k}
+                      className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300"
+                    >
+                      {k}: {Array.isArray(v) ? v.join(', ') : String(v)}
+                    </span>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {/* Analyst Assumptions */}
+          {assumptions.length > 0 && (
+            <div className="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800 text-[11px]">
+              <div className="font-semibold text-zinc-300 mb-1">Assumptions &amp; Filters</div>
+              <ul className="list-disc pl-4 space-y-0.5 text-zinc-400">
+                {assumptions.map((a, i) => (
+                  <li key={i}>{a}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Sandbox Computed Metrics */}
+          {metrics && Object.keys(metrics).length > 0 && (
+            <div className="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800 text-[11px]">
+              <div className="font-semibold text-zinc-300 mb-1">Computed Metrics</div>
+              <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                {Object.entries(metrics)
+                  .slice(0, 8)
+                  .map(([k, v]) => (
+                    <div
+                      key={k}
+                      className="px-2 py-1 rounded bg-zinc-900/90 border border-zinc-800 truncate"
+                      title={`${k}: ${JSON.stringify(v)}`}
+                    >
+                      <span className="text-zinc-400">{k}: </span>
+                      <span className="text-emerald-300">
+                        {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {/* Analyst Insight Details */}
+          {draftInsights.length > 0 && (
+            <div className="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800 text-[11px] space-y-1">
+              <div className="font-semibold text-zinc-300">Synthesized Bullets</div>
+              <ul className="list-disc pl-4 space-y-0.5 text-zinc-300">
+                {draftInsights.map((b, i) => (
+                  <li key={i}>{b}</li>
+                ))}
+              </ul>
+              {recommendedAction && (
+                <div className="pt-1 text-emerald-300">
+                  <span className="font-semibold">Action: </span>
+                  {recommendedAction}
+                </div>
+              )}
+              {caveats.length > 0 && (
+                <div className="pt-1 text-amber-300/90">
+                  <span className="font-semibold">Caveats: </span>
+                  {caveats.join('; ')}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Critic Passed Checks */}
+          {checksPassed.length > 0 && (
+            <div className="p-2 rounded-lg bg-zinc-950/70 border border-emerald-500/20 text-[11px]">
+              <div className="font-semibold text-emerald-300 mb-1">
+                6-Trap Audit Checks Verified
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {checksPassed.map((c) => (
+                  <span
+                    key={c}
+                    className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 font-mono text-[10px]"
+                  >
+                    {c}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {requiredCheck && (
             <div className="p-2 rounded-lg bg-zinc-950/80 border border-rose-500/20 text-[11px] text-rose-200">
               <span className="font-semibold">Required Fix: </span>
@@ -164,6 +306,7 @@ export function AgentTracePanel({
   totalTokens,
   running,
 }: AgentTracePanelProps) {
+  const [forceExpanded, setForceExpanded] = useState<boolean | null>(null);
   const totalTok = totalTokens.prompt + totalTokens.completion;
 
   return (
@@ -173,9 +316,20 @@ export function AgentTracePanel({
           <Activity className={`w-3.5 h-3.5 ${running ? 'text-cyan-400 animate-pulse' : 'text-emerald-400'}`} />
           <span>Live Agent Trace</span>
         </div>
-        <span className="text-[11px] font-mono text-zinc-400">
-          {events.length} steps
-        </span>
+        <div className="flex items-center gap-2">
+          {events.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setForceExpanded((prev) => (prev === true ? false : true))}
+              className="text-[10px] px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              {forceExpanded ? 'Collapse All' : 'Expand All'}
+            </button>
+          )}
+          <span className="text-[11px] font-mono text-zinc-400">
+            {events.length} steps
+          </span>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
@@ -184,7 +338,13 @@ export function AgentTracePanel({
             Agent execution steps, sandbox outputs, and Critic rejections will stream here live.
           </div>
         ) : (
-          events.map((ev, idx) => <TraceCard key={`${ev.step_id}-${idx}`} event={ev} />)
+          events.map((ev, idx) => (
+            <TraceCard
+              key={`${ev.step_id}-${idx}`}
+              event={ev}
+              forceExpanded={forceExpanded}
+            />
+          ))
         )}
       </div>
 

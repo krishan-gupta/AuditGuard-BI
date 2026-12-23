@@ -23,6 +23,43 @@ interface ChartRendererProps {
 
 const SERIES_COLORS = ['#10b981', '#06b6d4', '#f59e0b', '#f43f5e', '#a855f7'];
 
+function normalizeChartSpec(spec: ChartSpec | null): ChartSpec | null {
+  if (!spec || !Array.isArray(spec.data) || spec.data.length === 0) return null;
+  const firstRow = spec.data[0];
+  const keys = Object.keys(firstRow);
+  if (keys.length === 0) return null;
+
+  const xKey =
+    spec.x_key && keys.includes(spec.x_key)
+      ? spec.x_key
+      : keys.find((k) => typeof firstRow[k] === 'string') || keys[0];
+
+  const validYKeys = (spec.y_keys || []).filter((k) => keys.includes(k));
+  const yKeys =
+    validYKeys.length > 0
+      ? validYKeys
+      : keys.filter((k) => k !== xKey && typeof firstRow[k] === 'number').slice(0, 3);
+
+  if (yKeys.length === 0) return null;
+
+  const normalizedData = spec.data.slice(0, 30).map((row) => {
+    const out: Record<string, unknown> = { ...row };
+    out[xKey] = row[xKey] === null || row[xKey] === undefined ? 'N/A' : String(row[xKey]);
+    for (const yk of yKeys) {
+      const num = Number(row[yk]);
+      out[yk] = Number.isFinite(num) ? num : 0;
+    }
+    return out;
+  });
+
+  return {
+    ...spec,
+    x_key: xKey,
+    y_keys: yKeys,
+    data: normalizedData,
+  };
+}
+
 export function ChartRenderer({
   chartSpec,
   table,
@@ -30,7 +67,8 @@ export function ChartRenderer({
 }: ChartRendererProps) {
   const [tab, setTab] = useState<'chart' | 'table' | 'tests'>('chart');
 
-  const hasChart = chartSpec && Array.isArray(chartSpec.data) && chartSpec.data.length > 0;
+  const normalizedSpec = normalizeChartSpec(chartSpec);
+  const hasChart = Boolean(normalizedSpec);
   const tableCols = table.length > 0 ? Object.keys(table[0]) : [];
 
   return (
@@ -64,17 +102,17 @@ export function ChartRenderer({
       <div className="p-4">
         {tab === 'chart' && (
           <>
-            {!hasChart ? (
+            {!hasChart || !normalizedSpec ? (
               <div className="h-56 flex items-center justify-center text-xs text-zinc-500">
                 No chart payload returned for this query. Switch to Table View to inspect computed rows.
               </div>
             ) : (
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  {chartSpec.type === 'line' ? (
-                    <LineChart data={chartSpec.data} margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
+                  {normalizedSpec.type === 'line' ? (
+                    <LineChart data={normalizedSpec.data} margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                      <XAxis dataKey={chartSpec.x_key} stroke="#a1a1aa" fontSize={11} />
+                      <XAxis dataKey={normalizedSpec.x_key} stroke="#a1a1aa" fontSize={11} />
                       <YAxis stroke="#a1a1aa" fontSize={11} width={60} />
                       <Tooltip
                         cursor={{ stroke: '#52525b', strokeDasharray: '3 3' }}
@@ -87,32 +125,33 @@ export function ChartRenderer({
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '11px' }} />
-                      {chartSpec.y_keys.map((key, idx) => (
+                      {normalizedSpec.y_keys.map((key, idx) => (
                         <Line
                           key={key}
                           type="monotone"
                           dataKey={key}
-                          name={chartSpec.y_labels?.[key] || key}
+                          name={normalizedSpec.y_labels?.[key] || key}
                           stroke={SERIES_COLORS[idx % SERIES_COLORS.length]}
                           strokeWidth={2}
                           dot={false}
+                          isAnimationActive={false}
                         />
                       ))}
                     </LineChart>
-                  ) : chartSpec.type === 'scatter' ? (
+                  ) : normalizedSpec.type === 'scatter' ? (
                     <ScatterChart margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                       <XAxis
                         type="number"
-                        dataKey={chartSpec.x_key}
-                        name={chartSpec.x_key}
+                        dataKey={normalizedSpec.x_key}
+                        name={normalizedSpec.x_key}
                         stroke="#a1a1aa"
                         fontSize={11}
                       />
                       <YAxis
                         type="number"
-                        dataKey={chartSpec.y_keys[0]}
-                        name={chartSpec.y_labels?.[chartSpec.y_keys[0]] || chartSpec.y_keys[0]}
+                        dataKey={normalizedSpec.y_keys[0]}
+                        name={normalizedSpec.y_labels?.[normalizedSpec.y_keys[0]] || normalizedSpec.y_keys[0]}
                         stroke="#a1a1aa"
                         fontSize={11}
                         width={60}
@@ -128,15 +167,16 @@ export function ChartRenderer({
                         }}
                       />
                       <Scatter
-                        name={chartSpec.title}
-                        data={chartSpec.data}
+                        name={normalizedSpec.title}
+                        data={normalizedSpec.data}
                         fill="#06b6d4"
+                        isAnimationActive={false}
                       />
                     </ScatterChart>
                   ) : (
-                    <BarChart data={chartSpec.data} margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
+                    <BarChart data={normalizedSpec.data} margin={{ top: 12, right: 16, left: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                      <XAxis dataKey={chartSpec.x_key} stroke="#a1a1aa" fontSize={11} />
+                      <XAxis dataKey={normalizedSpec.x_key} stroke="#a1a1aa" fontSize={11} />
                       <YAxis stroke="#a1a1aa" fontSize={11} width={60} />
                       <Tooltip
                         cursor={{ fill: 'rgba(255, 255, 255, 0.06)' }}
@@ -149,14 +189,15 @@ export function ChartRenderer({
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '11px' }} />
-                      {chartSpec.y_keys.map((key, idx) => (
+                      {normalizedSpec.y_keys.map((key, idx) => (
                         <Bar
                           key={key}
                           dataKey={key}
-                          name={chartSpec.y_labels?.[key] || key}
+                          name={normalizedSpec.y_labels?.[key] || key}
                           fill={SERIES_COLORS[idx % SERIES_COLORS.length]}
                           radius={[4, 4, 0, 0]}
-                          maxBarSize={72}
+                          maxBarSize={64}
+                          isAnimationActive={false}
                         />
                       ))}
                     </BarChart>

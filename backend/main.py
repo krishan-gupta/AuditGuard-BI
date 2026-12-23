@@ -370,7 +370,8 @@ async def export_pdf(req: ExportMarkdownRequest) -> Response:
     warnings = profile.get("warnings", []) or []
     traps = report.get("traps_caught", []) or []
     insights = report.get("insight", []) or []
-    final_code = report.get("final_code", "") or ""
+    metrics = report.get("metrics", {}) or {}
+    stat_tests = report.get("statistical_tests", []) or []
 
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
@@ -384,9 +385,12 @@ async def export_pdf(req: ExportMarkdownRequest) -> Response:
     # Metadata
     pdf.set_font("Helvetica", "", 10)
     status_label = report.get("status_label", report.get("verification_status", "Unknown"))
-    pdf.multi_cell(0, 6, _pdf_safe(f"Query: {req.query}"))
-    pdf.cell(0, 6, _pdf_safe(f"Verification Status: {status_label}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(0, 6, _pdf_safe(f"Query: {req.query}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(0, 6, _pdf_safe(f"Verification Status: {status_label}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
         0,
         6,
         _pdf_safe(f"Dataset: {profile.get('row_count', '?')} rows x {profile.get('col_count', '?')} columns"),
@@ -402,10 +406,13 @@ async def export_pdf(req: ExportMarkdownRequest) -> Response:
     if warnings:
         for w in warnings:
             sev = str(w.get("severity", "info")).upper()
+            pdf.set_x(pdf.l_margin)
             pdf.multi_cell(
                 0,
                 5.5,
                 _pdf_safe(f"- [{sev}] {w.get('title', '')}: {w.get('detail', '')}"),
+                new_x="LMARGIN",
+                new_y="NEXT",
             )
     else:
         pdf.cell(0, 6, "- No dataset health warnings flagged.", new_x="LMARGIN", new_y="NEXT")
@@ -417,7 +424,8 @@ async def export_pdf(req: ExportMarkdownRequest) -> Response:
     pdf.set_font("Helvetica", "", 10)
     if traps:
         for t in traps:
-            pdf.cell(0, 6, _pdf_safe(f"- {t}"), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(0, 6, _pdf_safe(f"- {t}"), new_x="LMARGIN", new_y="NEXT")
     else:
         pdf.cell(0, 6, "- None (verified on first pass).", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
@@ -426,22 +434,47 @@ async def export_pdf(req: ExportMarkdownRequest) -> Response:
     pdf.set_font("Helvetica", "B", 12)
     pdf.cell(0, 8, "3. Verified Executive Answer", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "B", 10)
-    pdf.multi_cell(0, 6, _pdf_safe(f"Headline: {report.get('headline', '')}"))
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(0, 6, _pdf_safe(f"Headline: {report.get('headline', '')}"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(1)
     pdf.set_font("Helvetica", "", 10)
     for item in insights:
-        pdf.multi_cell(0, 5.5, _pdf_safe(f"- {item}"))
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(0, 5.5, _pdf_safe(f"- {item}"), new_x="LMARGIN", new_y="NEXT")
     if report.get("recommended_action"):
         pdf.ln(1)
         pdf.set_font("Helvetica", "B", 10)
-        pdf.multi_cell(0, 5.5, _pdf_safe(f"Recommended Action: {report['recommended_action']}"))
-    pdf.ln(4)
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(
+            0,
+            5.5,
+            _pdf_safe(f"Recommended Action: {report['recommended_action']}"),
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
 
-    # Section 4: Python Script
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, "4. Final Verified Python Script", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Courier", "", 8.5)
-    pdf.multi_cell(0, 4.5, _pdf_safe(final_code or "# No code available"))
+    # Section 4: Key Metrics & Statistical Tests (executive summary, no raw code)
+    if metrics or stat_tests:
+        pdf.ln(3)
+        pdf.set_font("Helvetica", "B", 12)
+        pdf.cell(0, 8, "4. Key Metrics & Statistical Verification", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", "", 10)
+        for k, v in list(metrics.items())[:12]:
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(0, 5.5, _pdf_safe(f"- {k}: {v}"), new_x="LMARGIN", new_y="NEXT")
+        for st in stat_tests:
+            test_name = st.get("test", "Test")
+            stat_val = st.get("stat")
+            p_val = st.get("p_value")
+            note = st.get("note", "")
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(
+                0,
+                5.5,
+                _pdf_safe(f"- {test_name} (stat={stat_val}, p={p_val}): {note}"),
+                new_x="LMARGIN",
+                new_y="NEXT",
+            )
 
     pdf_bytes = bytes(pdf.output())
     return Response(
