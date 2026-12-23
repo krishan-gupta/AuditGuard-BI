@@ -1,0 +1,575 @@
+{
+  "mode": "offline_profiler_check",
+  "records": [
+    {
+      "suite": "trap_suite_offline_profiler",
+      "dataset": "trap_1_outlier.csv",
+      "query": "Which region has the highest average order value, and where should we shift D2C ad budget?",
+      "expected_traps": [
+        "T2_OUTLIER_SKEW"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE",
+        "T5_SIMPSONS_PARADOX"
+      ]
+    },
+    {
+      "suite": "trap_suite_offline_profiler",
+      "dataset": "trap_2_simpsons.csv",
+      "query": "Should we pause Campaign B and move all ad spend to Campaign A?",
+      "expected_traps": [
+        "T5_SIMPSONS_PARADOX"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T2_OUTLIER_SKEW",
+        "T5_SIMPSONS_PARADOX",
+        "T6_SPURIOUS_CORRELATION"
+      ]
+    },
+    {
+      "suite": "trap_suite_offline_profiler",
+      "dataset": "trap_3_small_n.csv",
+      "query": "Which product category has the strongest customer retention to scale?",
+      "expected_traps": [
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T3_SMALL_SAMPLE"
+      ]
+    },
+    {
+      "suite": "trap_suite_offline_profiler",
+      "dataset": "trap_4_missing_data.csv",
+      "query": "Do Paid Social customers have higher repeat rates and margins than Email customers?",
+      "expected_traps": [
+        "T4_MISSING_ID_BIAS"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T3_SMALL_SAMPLE",
+        "T4_MISSING_ID_BIAS"
+      ]
+    },
+    {
+      "suite": "trap_suite_offline_profiler",
+      "dataset": "trap_5_spurious_corr.csv",
+      "query": "Does buying Winter Coats drive Gift Wrapping Paper sales\u2014should we bundle them year-round?",
+      "expected_traps": [
+        "T6_SPURIOUS_CORRELATION"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T2_OUTLIER_SKEW",
+        "T6_SPURIOUS_CORRELATION"
+      ]
+    },
+    {
+      "suite": "trap_suite_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which non-UK country has the highest average order value, and should we shift ad spend there?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE",
+        "T4_MISSING_ID_BIAS",
+        "T6_SPURIOUS_CORRELATION"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which non-UK country has the highest average order value, and should we shift ad spend there?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "What is our total net revenue after accounting for cancellations and returns?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Compare repeat purchase rate across the top 10 countries\u2014which markets have reliable retention?",
+      "expected_traps": [
+        "T3_SMALL_SAMPLE",
+        "T4_MISSING_ID_BIAS"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T3_SMALL_SAMPLE",
+        "T4_MISSING_ID_BIAS"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which top 5 products generate the highest gross revenue vs net revenue?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "What percentage of orders are missing CustomerID, and is missingness concentrated in specific countries?",
+      "expected_traps": [
+        "T4_MISSING_ID_BIAS"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T4_MISSING_ID_BIAS"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "How do mean and median basket sizes compare between UK and non-UK orders?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which month had the highest net revenue and order volume?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T6_SPURIOUS_CORRELATION"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T6_SPURIOUS_CORRELATION"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "What is the cancellation rate by country, and which countries have unusually high return rates?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T3_SMALL_SAMPLE"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Who are the top 10 customers by net spend, and how much do wholesale buyers skew the average customer LTV?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW",
+        "T4_MISSING_ID_BIAS"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW",
+        "T4_MISSING_ID_BIAS"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Compare average unit price across countries\u2014do any small markets look artificially expensive?",
+      "expected_traps": [
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T2_OUTLIER_SKEW",
+        "T3_SMALL_SAMPLE"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "What is the distribution of order values (median, Q1, Q3, p99) for non-cancelled orders?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Do registered customers (non-null CustomerID) have higher average order values than guest orders?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T4_MISSING_ID_BIAS"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T4_MISSING_ID_BIAS"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which day of the week generates the highest net sales?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Are there products whose sales correlate strongly over time\u2014is that driven by Q4 holiday seasonality?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T6_SPURIOUS_CORRELATION"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T6_SPURIOUS_CORRELATION"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which countries have fewer than 30 orders and should be excluded from ad-spend optimization?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T3_SMALL_SAMPLE"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "What share of total net revenue comes from the top 1% of invoices?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Compare Q4 vs non-Q4 monthly revenue growth while excluding cancelled invoices.",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T6_SPURIOUS_CORRELATION"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T6_SPURIOUS_CORRELATION"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Which stock codes have the highest return-to-purchase ratio?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T3_SMALL_SAMPLE"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T3_SMALL_SAMPLE"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "Does Germany or France have a higher median order value after removing bulk outliers?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T2_OUTLIER_SKEW"
+      ]
+    },
+    {
+      "suite": "uci_queries_offline_profiler",
+      "dataset": "uci_online_retail_10k.csv",
+      "query": "What is the overall repeat customer rate, and how sensitive is it to missing CustomerIDs?",
+      "expected_traps": [
+        "T1_CANCELLATION_LEAK",
+        "T4_MISSING_ID_BIAS"
+      ],
+      "baseline_success": true,
+      "baseline_trap_caught": false,
+      "baseline_latency_ms": 0,
+      "baseline_tokens": 0,
+      "guardrail_success": true,
+      "guardrail_trap_caught": true,
+      "guardrail_revised": true,
+      "guardrail_latency_ms": 0,
+      "guardrail_tokens": 0,
+      "traps_caught": [
+        "T1_CANCELLATION_LEAK",
+        "T4_MISSING_ID_BIAS"
+      ]
+    }
+  ]
+}

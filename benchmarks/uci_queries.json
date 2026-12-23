@@ -1,0 +1,102 @@
+[
+  {
+    "id": "uci_01",
+    "query": "Which non-UK country has the highest average order value, and should we shift ad spend there?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW", "T3_SMALL_SAMPLE"]
+  },
+  {
+    "id": "uci_02",
+    "query": "What is our total net revenue after accounting for cancellations and returns?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK"]
+  },
+  {
+    "id": "uci_03",
+    "query": "Compare repeat purchase rate across the top 10 countries—which markets have reliable retention?",
+    "relevant_traps": ["T3_SMALL_SAMPLE", "T4_MISSING_ID_BIAS"]
+  },
+  {
+    "id": "uci_04",
+    "query": "Which top 5 products generate the highest gross revenue vs net revenue?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW"]
+  },
+  {
+    "id": "uci_05",
+    "query": "What percentage of orders are missing CustomerID, and is missingness concentrated in specific countries?",
+    "relevant_traps": ["T4_MISSING_ID_BIAS"]
+  },
+  {
+    "id": "uci_06",
+    "query": "How do mean and median basket sizes compare between UK and non-UK orders?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW"]
+  },
+  {
+    "id": "uci_07",
+    "query": "Which month had the highest net revenue and order volume?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T6_SPURIOUS_CORRELATION"]
+  },
+  {
+    "id": "uci_08",
+    "query": "What is the cancellation rate by country, and which countries have unusually high return rates?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T3_SMALL_SAMPLE"]
+  },
+  {
+    "id": "uci_09",
+    "query": "Who are the top 10 customers by net spend, and how much do wholesale buyers skew the average customer LTV?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW", "T4_MISSING_ID_BIAS"]
+  },
+  {
+    "id": "uci_10",
+    "query": "Compare average unit price across countries—do any small markets look artificially expensive?",
+    "relevant_traps": ["T2_OUTLIER_SKEW", "T3_SMALL_SAMPLE"]
+  },
+  {
+    "id": "uci_11",
+    "query": "What is the distribution of order values (median, Q1, Q3, p99) for non-cancelled orders?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW"]
+  },
+  {
+    "id": "uci_12",
+    "query": "Do registered customers (non-null CustomerID) have higher average order values than guest orders?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T4_MISSING_ID_BIAS"]
+  },
+  {
+    "id": "uci_13",
+    "query": "Which day of the week generates the highest net sales?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK"]
+  },
+  {
+    "id": "uci_14",
+    "query": "Are there products whose sales correlate strongly over time—is that driven by Q4 holiday seasonality?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T6_SPURIOUS_CORRELATION"]
+  },
+  {
+    "id": "uci_15",
+    "query": "Which countries have fewer than 30 orders and should be excluded from ad-spend optimization?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T3_SMALL_SAMPLE"]
+  },
+  {
+    "id": "uci_16",
+    "query": "What share of total net revenue comes from the top 1% of invoices?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW"]
+  },
+  {
+    "id": "uci_17",
+    "query": "Compare Q4 vs non-Q4 monthly revenue growth while excluding cancelled invoices.",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T6_SPURIOUS_CORRELATION"]
+  },
+  {
+    "id": "uci_18",
+    "query": "Which stock codes have the highest return-to-purchase ratio?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T3_SMALL_SAMPLE"]
+  },
+  {
+    "id": "uci_19",
+    "query": "Does Germany or France have a higher median order value after removing bulk outliers?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T2_OUTLIER_SKEW"]
+  },
+  {
+    "id": "uci_20",
+    "query": "What is the overall repeat customer rate, and how sensitive is it to missing CustomerIDs?",
+    "relevant_traps": ["T1_CANCELLATION_LEAK", "T4_MISSING_ID_BIAS"]
+  }
+]

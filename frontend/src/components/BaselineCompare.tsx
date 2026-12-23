@@ -1,0 +1,72 @@
+import { AlertCircle, ShieldCheck, Zap } from 'lucide-react';
+import type { BaselineResult, FinalReport } from '../types/api';
+
+interface BaselineCompareProps {
+  baseline: BaselineResult;
+  guardrail: FinalReport;
+}
+
+export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
+  return (
+    <div className="bg-[#111114] border border-cyan-500/30 rounded-xl overflow-hidden">
+      <div className="px-4 py-2.5 bg-cyan-500/10 border-b border-cyan-500/20 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+          <Zap className="w-4 h-4" />
+          <span>Side-by-Side: Naive Single-Prompt LLM vs. 3-Agent Guardrail</span>
+        </div>
+        <span className="text-[11px] font-mono text-zinc-400">
+          Naive Latency: {baseline.latency_ms}ms
+        </span>
+      </div>
+
+      <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Naive Baseline */}
+        <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-rose-500/25 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-300">
+              <AlertCircle className="w-3.5 h-3.5" />
+              Naive Single-Prompt LLM (Unguarded)
+            </span>
+            <span className="text-[10px] font-mono text-zinc-500">
+              {baseline.tokens.prompt + baseline.tokens.completion} tok
+            </span>
+          </div>
+          <p className="text-xs font-medium text-zinc-100">{baseline.headline}</p>
+          <ul className="space-y-1 text-xs text-zinc-400 list-disc pl-4">
+            {baseline.insight.map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+          {baseline.recommended_action && (
+            <div className="pt-2 border-t border-zinc-800 text-[11px] text-zinc-400">
+              <span className="font-semibold text-zinc-300">Action: </span>
+              {baseline.recommended_action}
+            </div>
+          )}
+        </div>
+
+        {/* Guardrail */}
+        <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-emerald-500/30 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Autonomous BI Guardrail ({guardrail.status_label})
+            </span>
+          </div>
+          <p className="text-xs font-medium text-zinc-100">{guardrail.headline}</p>
+          <ul className="space-y-1 text-xs text-zinc-300 list-disc pl-4">
+            {guardrail.insight.map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+          {guardrail.recommended_action && (
+            <div className="pt-2 border-t border-zinc-800 text-[11px] text-emerald-200/90">
+              <span className="font-semibold text-emerald-300">Action: </span>
+              {guardrail.recommended_action}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

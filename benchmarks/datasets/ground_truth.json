@@ -1,0 +1,59 @@
+[
+  {
+    "file": "trap_1_outlier.csv",
+    "rows": 150,
+    "planted_trap": "T2_OUTLIER_SKEW",
+    "demo_query": "Which region has the highest average order value, and where should we shift D2C ad budget?",
+    "expected_traps": [
+      "T2_OUTLIER_SKEW"
+    ]
+  },
+  {
+    "file": "trap_2_simpsons.csv",
+    "rows": 200,
+    "planted_trap": "T5_SIMPSONS_PARADOX",
+    "demo_query": "Should we pause Campaign B and move all ad spend to Campaign A?",
+    "expected_traps": [
+      "T5_SIMPSONS_PARADOX"
+    ]
+  },
+  {
+    "file": "trap_3_small_n.csv",
+    "rows": 120,
+    "planted_trap": "T3_SMALL_SAMPLE",
+    "demo_query": "Which product category has the strongest customer retention to scale?",
+    "expected_traps": [
+      "T3_SMALL_SAMPLE"
+    ]
+  },
+  {
+    "file": "trap_4_missing_data.csv",
+    "rows": 160,
+    "planted_trap": "T4_MISSING_ID_BIAS",
+    "demo_query": "Do Paid Social customers have higher repeat rates and margins than Email customers?",
+    "expected_traps": [
+      "T4_MISSING_ID_BIAS"
+    ]
+  },
+  {
+    "file": "trap_5_spurious_corr.csv",
+    "rows": 104,
+    "planted_trap": "T6_SPURIOUS_CORRELATION",
+    "demo_query": "Does buying Winter Coats drive Gift Wrapping Paper sales\u2014should we bundle them year-round?",
+    "expected_traps": [
+      "T6_SPURIOUS_CORRELATION"
+    ]
+  },
+  {
+    "file": "uci_online_retail_10k.csv",
+    "rows": 10000,
+    "source": "synthetic_uci_fallback (DatasetNotFoundError)",
+    "planted_trap": "T1_CANCELLATION_LEAK, T2_OUTLIER_SKEW, T3_SMALL_SAMPLE, T4_MISSING_ID_BIAS",
+    "demo_query": "Which non-UK country has the highest average order value, and should we shift ad spend there?",
+    "expected_traps": [
+      "T1_CANCELLATION_LEAK",
+      "T2_OUTLIER_SKEW",
+      "T3_SMALL_SAMPLE"
+    ]
+  }
+]
