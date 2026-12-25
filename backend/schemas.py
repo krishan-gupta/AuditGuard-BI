@@ -18,6 +18,7 @@ class NumericStats(BaseModel):
     outlier_count: int = 0
     negative_count: int = 0
     zero_count: int = 0
+    invalid_string_count: int = 0
 
 
 class SmallSampleInfo(BaseModel):

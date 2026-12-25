@@ -9,9 +9,11 @@ from unittest.mock import patch
 import pandas as pd
 
 from backend.agents.analyst import clean_generated_code
+from backend.agents.profiler import profile_csv, profile_dataframe
 from backend.baseline import run_naive_baseline
+from backend.graph import _format_latency
 from backend.llm_client import LLMCallResult, _strip_json_fences
-from backend.sandbox import validate_code_ast
+from backend.sandbox import execute_in_sandbox, validate_code_ast
 from backend.schemas import AnalystCodeResponse
 
 
@@ -65,3 +67,130 @@ def test_baseline_falls_back_gracefully_if_synthesis_fails(tmp_path: Path):
     assert out["metrics"]["total_sales"] == 300.0
     assert "synthesis failed" not in out["headline"].lower()
     assert len(out["insight"]) >= 1
+
+
+def test_profiler_distinguishes_zero_vs_negative_quantity():
+    df_zero = pd.DataFrame(
+        {"quantity": [0, 0, 2, 3, 4], "revenue": [0.0, 0.0, 20.0, 30.0, 40.0]}
+    )
+    prof_zero = profile_dataframe(df_zero)
+    t1_zero = [w for w in prof_zero.warnings if w.category == "T1_CANCELLATION_LEAK"]
+    assert len(t1_zero) == 1
+    assert t1_zero[0].severity == "warning"
+    assert "2 zero-quantity rows" in t1_zero[0].title
+    assert "negative-quantity" not in t1_zero[0].title
+
+    df_neg = pd.DataFrame(
+        {"quantity": [-1, 0, 2, 3, 4], "revenue": [-10.0, 0.0, 20.0, 30.0, 40.0]}
+    )
+    prof_neg = profile_dataframe(df_neg)
+    t1_neg = [w for w in prof_neg.warnings if w.category == "T1_CANCELLATION_LEAK"]
+    assert len(t1_neg) == 1
+    assert t1_neg[0].severity == "critical"
+    assert "1 negative-quantity return rows" in t1_neg[0].title
+    assert "1 zero-quantity rows" in t1_neg[0].title
+
+
+def test_latency_formatting_consistency():
+    assert _format_latency(0) == "0.00s"
+    assert _format_latency(420) == "0.42s"
+    assert _format_latency(999) == "1.00s"
+    assert _format_latency(1000) == "1.00s"
+    assert _format_latency(9574) == "9.57s"
+    assert _format_latency(16898) == "16.90s"
+
+
+def test_corrupted_dataset_negative_zero_and_invalid_strings(tmp_path: Path):
+    rows = []
+    # 40 valid positive rows
+    for i in range(40):
+        rows.append(
+            {
+                "order_id": f"ORD-{i:03d}",
+                "channel": "Email" if i % 2 == 0 else "Paid Social",
+                "quantity": 3 + (i % 4),
+                "unit_price": 50.0,
+                "revenue": (3 + (i % 4)) * 50.0,
+            }
+        )
+    # 5 negative-quantity return rows & negative revenue
+    for i in range(5):
+        rows.append(
+            {
+                "order_id": f"RET-{i:03d}",
+                "channel": "Email",
+                "quantity": -2 - i,
+                "unit_price": 50.0,
+                "revenue": -(2 + i) * 50.0,
+            }
+        )
+    # 6 zero-quantity rows
+    for i in range(6):
+        rows.append(
+            {
+                "order_id": f"ZERO-{i:03d}",
+                "channel": "Paid Social",
+                "quantity": 0,
+                "unit_price": 50.0,
+                "revenue": 0.0,
+            }
+        )
+    # 4 intentionally corrupted rows with invalid strings in numeric columns
+    corrupted_qty = ["INVALID_QTY", "bad_qty", "TBD", "corrupted"]
+    corrupted_rev = ["bad_rev", "ERR", "100.0", "NaN_str"]
+    for i in range(4):
+        rows.append(
+            {
+                "order_id": f"BAD-{i:03d}",
+                "channel": "Email",
+                "quantity": corrupted_qty[i],
+                "unit_price": "bad_price" if i == 0 else 50.0,
+                "revenue": corrupted_rev[i],
+            }
+        )
+
+    csv_path = tmp_path / "corrupted_boundary_test.csv"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
+
+    profile, _ = profile_csv(csv_path)
+    assert profile.row_count == 55
+
+    qty_col = next(c for c in profile.columns if c.name == "quantity")
+    assert qty_col.numeric_stats is not None
+    assert qty_col.numeric_stats.negative_count == 5
+    assert qty_col.numeric_stats.zero_count == 6
+    assert qty_col.numeric_stats.invalid_string_count == 4
+
+    rev_col = next(c for c in profile.columns if c.name == "revenue")
+    assert rev_col.numeric_stats is not None
+    assert rev_col.numeric_stats.negative_count == 5
+    assert rev_col.numeric_stats.zero_count == 6
+    assert rev_col.numeric_stats.invalid_string_count == 3
+
+    cats = {w.category for w in profile.warnings}
+    assert "T1_CANCELLATION_LEAK" in cats
+    assert "DATA_CORRUPTION" in cats
+
+    t1_warn = next(w for w in profile.warnings if w.category == "T1_CANCELLATION_LEAK")
+    assert "5 negative-quantity return rows" in t1_warn.title
+    assert "6 zero-quantity rows" in t1_warn.title
+    assert "4 corrupted non-numeric quantity strings" in t1_warn.title
+
+    # Verify sandboxed Pandas boundary coercion handles the corrupted CSV cleanly
+    code = """
+qty_raw = df['quantity']
+qty = pd.to_numeric(qty_raw, errors='coerce')
+rev_raw = df['revenue']
+rev = pd.to_numeric(rev_raw, errors='coerce')
+result['metrics'] = {
+    'negative_count': int((qty < 0).sum()),
+    'zero_count': int((qty == 0).sum()),
+    'invalid_string_count': int(qty_raw.notna().sum() - qty.notna().sum()),
+    'valid_positive_revenue': float(rev[qty > 0].sum()),
+}
+"""
+    sb = execute_in_sandbox(code, str(csv_path), timeout=12)
+    assert sb.success, sb.traceback
+    assert sb.result["metrics"]["negative_count"] == 5
+    assert sb.result["metrics"]["zero_count"] == 6
+    assert sb.result["metrics"]["invalid_string_count"] == 4

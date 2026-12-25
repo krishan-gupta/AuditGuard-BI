@@ -96,6 +96,11 @@ class AgentState(TypedDict):
     trace_events: Annotated[list[TraceEvent], operator.add]
 
 
+def _format_latency(latency_ms: int) -> str:
+    """Format latency consistently in seconds across all backend outputs."""
+    return f"{max(0, latency_ms) / 1000:.2f}s"
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -215,7 +220,7 @@ def sandbox_execute_node(state: AgentState) -> dict[str, Any]:
             node="sandbox",
             status="success",
             title="Sandbox Execution Succeeded",
-            summary=f"Executed cleanly in {sb_res.latency_ms}ms.",
+            summary=f"Executed cleanly in {_format_latency(sb_res.latency_ms)}.",
             payload={
                 "metrics": sb_res.result.get("metrics", {}),
                 "stdout": sb_res.stdout,

@@ -1,5 +1,7 @@
 import { AlertCircle, ShieldCheck, Zap } from 'lucide-react';
 import type { BaselineResult, FinalReport } from '../types/api';
+import { formatLatency } from '../utils/format';
+import { FormattedText } from './FormattedText';
 
 interface BaselineCompareProps {
   baseline: BaselineResult;
@@ -15,7 +17,7 @@ export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
           <span>Side-by-Side: Naive Single-Prompt LLM vs. 3-Agent Guardrail</span>
         </div>
         <span className="text-[11px] font-mono text-zinc-400">
-          Naive Latency: {baseline.latency_ms}ms
+          Naive Latency: {formatLatency(baseline.latency_ms)}
         </span>
       </div>
 
@@ -31,16 +33,20 @@ export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
               {baseline.tokens.prompt + baseline.tokens.completion} tok
             </span>
           </div>
-          <p className="text-xs font-medium text-zinc-100">{baseline.headline}</p>
+          <p className="text-xs font-medium text-zinc-100">
+            <FormattedText text={baseline.headline} />
+          </p>
           <ul className="space-y-1 text-xs text-zinc-400 list-disc pl-4">
             {baseline.insight.map((item, idx) => (
-              <li key={idx}>{item}</li>
+              <li key={idx}>
+                <FormattedText text={item} />
+              </li>
             ))}
           </ul>
           {baseline.recommended_action && (
             <div className="pt-2 border-t border-zinc-800 text-[11px] text-zinc-400">
               <span className="font-semibold text-zinc-300">Action: </span>
-              {baseline.recommended_action}
+              <FormattedText text={baseline.recommended_action} />
             </div>
           )}
         </div>
@@ -53,16 +59,20 @@ export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
               Autonomous BI Guardrail ({guardrail.status_label})
             </span>
           </div>
-          <p className="text-xs font-medium text-zinc-100">{guardrail.headline}</p>
+          <p className="text-xs font-medium text-zinc-100">
+            <FormattedText text={guardrail.headline} />
+          </p>
           <ul className="space-y-1 text-xs text-zinc-300 list-disc pl-4">
             {guardrail.insight.map((item, idx) => (
-              <li key={idx}>{item}</li>
+              <li key={idx}>
+                <FormattedText text={item} />
+              </li>
             ))}
           </ul>
           {guardrail.recommended_action && (
             <div className="pt-2 border-t border-zinc-800 text-[11px] text-emerald-200/90">
               <span className="font-semibold text-emerald-300">Action: </span>
-              {guardrail.recommended_action}
+              <FormattedText text={guardrail.recommended_action} />
             </div>
           )}
         </div>

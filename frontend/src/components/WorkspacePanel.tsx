@@ -15,6 +15,7 @@ import type {
 } from '../types/api';
 import { BaselineCompare } from './BaselineCompare';
 import { ChartRenderer } from './ChartRenderer';
+import { FormattedText } from './FormattedText';
 import { VerificationDiff } from './VerificationDiff';
 
 interface WorkspacePanelProps {
@@ -219,18 +220,22 @@ export function WorkspacePanel({
               <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
                 Verified Executive Insight
               </div>
-              <h2 className="text-sm font-semibold text-zinc-100">{finalReport.headline}</h2>
+              <h2 className="text-sm font-semibold text-zinc-100">
+                <FormattedText text={finalReport.headline} />
+              </h2>
               {finalReport.insight.length > 0 && (
                 <ul className="space-y-1.5 text-xs text-zinc-300 list-disc pl-5">
                   {finalReport.insight.map((line, i) => (
-                    <li key={i}>{line}</li>
+                    <li key={i}>
+                      <FormattedText text={line} />
+                    </li>
                   ))}
                 </ul>
               )}
               {finalReport.recommended_action && (
                 <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-200">
                   <span className="font-semibold text-emerald-300">Recommended Action: </span>
-                  {finalReport.recommended_action}
+                  <FormattedText text={finalReport.recommended_action} />
                 </div>
               )}
               {finalReport.remaining_critic_warning && (

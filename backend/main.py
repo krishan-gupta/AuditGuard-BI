@@ -300,6 +300,7 @@ async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResp
                 "initial_snapshot": final_state.get("initial_snapshot"),
                 "final_report": final_state.get("final_report"),
                 "total_latency_ms": total_latency,
+                "total_latency_s": round(total_latency / 1000, 2),
                 "total_tokens": {
                     "prompt": total_prompt,
                     "completion": total_completion,

@@ -12,6 +12,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { TraceEvent } from '../types/api';
+import { formatLatency } from '../utils/format';
+import { FormattedText } from './FormattedText';
 
 interface AgentTracePanelProps {
   events: TraceEvent[];
@@ -112,7 +114,7 @@ function TraceCard({
               </span>
               {event.latency_ms > 0 && (
                 <span className="font-mono text-[10px] opacity-70">
-                  {event.latency_ms}ms
+                  {formatLatency(event.latency_ms)}
                 </span>
               )}
               {stepTokens > 0 && (
@@ -218,13 +220,15 @@ function TraceCard({
               <div className="font-semibold text-zinc-300">Synthesized Bullets</div>
               <ul className="list-disc pl-4 space-y-0.5 text-zinc-300">
                 {draftInsights.map((b, i) => (
-                  <li key={i}>{b}</li>
+                  <li key={i}>
+                    <FormattedText text={b} />
+                  </li>
                 ))}
               </ul>
               {recommendedAction && (
                 <div className="pt-1 text-emerald-300">
                   <span className="font-semibold">Action: </span>
-                  {recommendedAction}
+                  <FormattedText text={recommendedAction} />
                 </div>
               )}
               {caveats.length > 0 && (
@@ -349,7 +353,7 @@ export function AgentTracePanel({
       </div>
 
       <div className="px-4 py-2.5 border-t border-zinc-800 bg-zinc-950/60 flex items-center justify-between text-[11px] font-mono text-zinc-400">
-        <span>Latency: {(totalLatencyMs / 1000).toFixed(2)}s</span>
+        <span>Latency: {formatLatency(totalLatencyMs)}</span>
         <span>Tokens: {totalTok.toLocaleString()}</span>
       </div>
     </aside>

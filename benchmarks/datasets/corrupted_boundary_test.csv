@@ -1,0 +1,56 @@
+order_id,channel,quantity,unit_price,revenue
+ORD-000,Email,3,50.0,150.0
+ORD-001,Paid Social,4,50.0,200.0
+ORD-002,Email,5,50.0,250.0
+ORD-003,Paid Social,6,50.0,300.0
+ORD-004,Email,3,50.0,150.0
+ORD-005,Paid Social,4,50.0,200.0
+ORD-006,Email,5,50.0,250.0
+ORD-007,Paid Social,6,50.0,300.0
+ORD-008,Email,3,50.0,150.0
+ORD-009,Paid Social,4,50.0,200.0
+ORD-010,Email,5,50.0,250.0
+ORD-011,Paid Social,6,50.0,300.0
+ORD-012,Email,3,50.0,150.0
+ORD-013,Paid Social,4,50.0,200.0
+ORD-014,Email,5,50.0,250.0
+ORD-015,Paid Social,6,50.0,300.0
+ORD-016,Email,3,50.0,150.0
+ORD-017,Paid Social,4,50.0,200.0
+ORD-018,Email,5,50.0,250.0
+ORD-019,Paid Social,6,50.0,300.0
+ORD-020,Email,3,50.0,150.0
+ORD-021,Paid Social,4,50.0,200.0
+ORD-022,Email,5,50.0,250.0
+ORD-023,Paid Social,6,50.0,300.0
+ORD-024,Email,3,50.0,150.0
+ORD-025,Paid Social,4,50.0,200.0
+ORD-026,Email,5,50.0,250.0
+ORD-027,Paid Social,6,50.0,300.0
+ORD-028,Email,3,50.0,150.0
+ORD-029,Paid Social,4,50.0,200.0
+ORD-030,Email,5,50.0,250.0
+ORD-031,Paid Social,6,50.0,300.0
+ORD-032,Email,3,50.0,150.0
+ORD-033,Paid Social,4,50.0,200.0
+ORD-034,Email,5,50.0,250.0
+ORD-035,Paid Social,6,50.0,300.0
+ORD-036,Email,3,50.0,150.0
+ORD-037,Paid Social,4,50.0,200.0
+ORD-038,Email,5,50.0,250.0
+ORD-039,Paid Social,6,50.0,300.0
+RET-000,Email,-2,50.0,-100.0
+RET-001,Email,-3,50.0,-150.0
+RET-002,Email,-4,50.0,-200.0
+RET-003,Email,-5,50.0,-250.0
+RET-004,Email,-6,50.0,-300.0
+ZERO-000,Paid Social,0,50.0,0.0
+ZERO-001,Paid Social,0,50.0,0.0
+ZERO-002,Paid Social,0,50.0,0.0
+ZERO-003,Paid Social,0,50.0,0.0
+ZERO-004,Paid Social,0,50.0,0.0
+ZERO-005,Paid Social,0,50.0,0.0
+BAD-000,Email,INVALID_QTY,bad_price,bad_rev
+BAD-001,Email,bad_qty,50.0,ERR
+BAD-002,Email,TBD,50.0,100.0
+BAD-003,Email,corrupted,50.0,NaN_str

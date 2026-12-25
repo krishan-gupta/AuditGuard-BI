@@ -27,8 +27,9 @@ PALETTE = {
 
 
 def _pdf_safe(text: Any) -> str:
-    """Sanitize text for built-in PDF latin-1 fonts."""
+    """Sanitize text for built-in PDF latin-1 fonts and strip inline markdown markers."""
     s = str(text or "")
+    s = s.replace("**", "").replace("`", "")
     replacements = {
         "\u2014": "-",
         "\u2013": "-",

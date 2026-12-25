@@ -1,5 +1,6 @@
 import { ArrowRight, GitCommit } from 'lucide-react';
 import type { FinalReport, InitialSnapshot } from '../types/api';
+import { FormattedText } from './FormattedText';
 
 interface VerificationDiffProps {
   initialSnapshot: InitialSnapshot;
@@ -40,10 +41,14 @@ export function VerificationDiff({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-300">
             Draft #1 (Before Critic)
           </div>
-          <p className="text-xs font-medium text-zinc-200">{initialSnapshot.headline}</p>
+          <p className="text-xs font-medium text-zinc-200">
+            <FormattedText text={initialSnapshot.headline} />
+          </p>
           <ul className="space-y-1 text-[11px] text-zinc-400 list-disc pl-4">
             {initialSnapshot.insight.slice(0, 3).map((item, i) => (
-              <li key={i}>{item}</li>
+              <li key={i}>
+                <FormattedText text={item} />
+              </li>
             ))}
           </ul>
         </div>
@@ -53,10 +58,14 @@ export function VerificationDiff({
             <ArrowRight className="w-3 h-3" />
             <span>Verified Result (After Critic)</span>
           </div>
-          <p className="text-xs font-medium text-zinc-100">{finalReport.headline}</p>
+          <p className="text-xs font-medium text-zinc-100">
+            <FormattedText text={finalReport.headline} />
+          </p>
           <ul className="space-y-1 text-[11px] text-zinc-300 list-disc pl-4">
             {finalReport.insight.slice(0, 3).map((item, i) => (
-              <li key={i}>{item}</li>
+              <li key={i}>
+                <FormattedText text={item} />
+              </li>
             ))}
           </ul>
         </div>

@@ -16,6 +16,7 @@ from backend.schemas import AnalystCodeResponse, AnalystInsightResponse
 BASELINE_CODE_SYSTEM_PROMPT = """You are a fast Business Intelligence data analyst.
 Write a valid, complete, concise (<40 lines) Python 3 script (with balanced brackets, parentheses, and quotes—never truncate, never use `...`, and never put literal newlines inside `'...'` or `"..."` strings) to answer the user's question using the provided CSV columns and sample rows.
 CRITICAL: Inspect `COLUMNS` carefully and use ONLY exact, case-sensitive column names present in `COLUMNS`. Never reference a column name (such as `'revenue'`, `'sales'`, or `'converted'`) unless that exact string appears in `COLUMNS`—compute derived metrics from the actual columns in `COLUMNS` (e.g. `Quantity * UnitPrice` if `revenue` is not in `COLUMNS`).
+BOUNDARY VALIDATION: Coerce numeric columns with `pd.to_numeric(df[col], errors='coerce')` before comparisons, and explicitly compute `negative_count` (`< 0`), `zero_count` (`== 0`), and `invalid_string_count` (`raw.notna().sum() - coerced.notna().sum()`) in `result['metrics']` before making any claims about zero or negative values.
 Do NOT write ANY `import` or `from ... import ...` statements, and do NOT use matplotlib, seaborn, or plt (`df`, `pd`, `np`, `scipy_stats`, `math`, and `result` are already injected).
 Populate `result` with:
 - `metrics`: dict of key numbers
@@ -25,6 +26,7 @@ Populate `result` with:
 
 BASELINE_SYNTHESIS_SYSTEM_PROMPT = """You are a Business Intelligence analyst.
 Summarize the computed `execution_output` into a direct headline, 2-3 bullet points, and a recommended action.
+Only state boundary claims (e.g., "no negative quantities", "zero-quantity rows", or "invalid strings") that are directly backed by explicit counts in `execution_output`.
 """
 
 
@@ -71,6 +73,7 @@ def run_naive_baseline(
             "table": [],
             "chart_spec": None,
             "latency_ms": elapsed,
+            "latency_s": round(elapsed / 1000, 2),
             "tokens": {"prompt": total_prompt, "completion": total_completion},
             "error": str(exc),
         }
@@ -93,6 +96,7 @@ def run_naive_baseline(
             "table": [],
             "chart_spec": None,
             "latency_ms": elapsed,
+            "latency_s": round(elapsed / 1000, 2),
             "tokens": {"prompt": total_prompt, "completion": total_completion},
             "error": sb_res.traceback or sb_res.error_message,
         }
@@ -130,6 +134,7 @@ def run_naive_baseline(
                 "table": sb_res.result.get("table", []),
                 "chart_spec": sb_res.result.get("chart"),
                 "latency_ms": elapsed,
+                "latency_s": round(elapsed / 1000, 2),
                 "tokens": {"prompt": total_prompt, "completion": total_completion},
                 "error": None,
             }
@@ -153,6 +158,7 @@ def run_naive_baseline(
                 "table": table,
                 "chart_spec": sb_res.result.get("chart"),
                 "latency_ms": elapsed,
+                "latency_s": round(elapsed / 1000, 2),
                 "tokens": {"prompt": total_prompt, "completion": total_completion},
                 "error": None,
             }

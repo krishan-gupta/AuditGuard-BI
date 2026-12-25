@@ -159,7 +159,12 @@ SANDBOX CONTRACT (CRITICAL):
    }
 
 ANALYTICAL BEST PRACTICES:
-- Pay close attention to the Profiler warnings (cancellations, negative quantities, extreme outliers, missing IDs, small-sample segments < 30, confounding dimensions, seasonality).
+- Pay close attention to the Profiler warnings (cancellations, negative quantities, zero-quantity rows, corrupted non-numeric strings, extreme outliers, missing IDs, small-sample segments < 30, confounding dimensions, seasonality).
+- STRICT BOUNDARY VALIDATION: Whenever analyzing numeric/quantity/price columns, coerce with `pd.to_numeric(df[col], errors='coerce')` so invalid strings become `NaN` rather than crashing. Explicitly compute and store in `result['metrics']`:
+  1. `negative_count`: rows `< 0` (returns/cancellations)
+  2. `zero_count`: rows `== 0` (zero-quantity/zero-price entries)
+  3. `invalid_string_count`: non-null rows that failed `pd.to_numeric` (`int(raw.notna().sum() - coerced.notna().sum())`)
+  Never claim "no negative values" or label zero-quantity rows as "returns" without confirming those exact counts first.
 - When comparing skewed distributions, compute BOTH mean and median and use `grouped_bar` when helpful.
 - When evaluating categorical rates/averages, always include sample size `n` in `table` and `chart.data`.
 - When Critic feedback is provided, follow EVERY required Python check precisely.
@@ -169,6 +174,7 @@ ANALYST_SYNTHESIS_SYSTEM_PROMPT = """You are Agent 2: Growth & Revenue Analyst.
 Synthesize the verified sandbox execution results into a concise, executive-ready answer.
 Rules:
 - Reference ONLY exact computed numbers present in `execution_output`. Never invent or extrapolate metrics.
+- Explicitly report confirmed boundary counts (`negative_count` < 0, `zero_count` == 0, `invalid_string_count` corrupted strings) separately—never label zero-quantity rows as returns if `negative_count == 0`, and never assume no negatives without citing `negative_count == 0`.
 - Highlight any caveats, sample-size limitations, or methodological adjustments clearly.
 - Provide a concrete, actionable business recommendation grounded in the data.
 """

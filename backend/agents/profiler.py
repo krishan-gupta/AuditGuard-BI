@@ -45,9 +45,11 @@ def load_csv_robust(csv_path: str | Path) -> tuple[pd.DataFrame, str]:
 
 
 def _compute_numeric_stats(series: pd.Series) -> NumericStats:
+    non_null_count = int(series.notna().sum())
     clean = pd.to_numeric(series, errors="coerce").dropna()
+    invalid_string_count = max(0, non_null_count - int(len(clean)))
     if clean.empty:
-        return NumericStats()
+        return NumericStats(invalid_string_count=invalid_string_count)
 
     q1 = float(clean.quantile(0.25))
     q3 = float(clean.quantile(0.75))
@@ -71,6 +73,7 @@ def _compute_numeric_stats(series: pd.Series) -> NumericStats:
         outlier_count=outlier_count,
         negative_count=negative_count,
         zero_count=zero_count,
+        invalid_string_count=invalid_string_count,
     )
 
 
@@ -129,8 +132,19 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
 
         numeric_stats: NumericStats | None = None
         small_sample_info: SmallSampleInfo | None = None
+        col_role = role_lookup.get(str(col))
 
-        if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
+        is_native_numeric = pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
+        is_coercible_numeric = False
+        if not is_native_numeric and not pd.api.types.is_bool_dtype(series) and len(non_null) > 0:
+            if col_role in {"quantity", "price_or_revenue"}:
+                is_coercible_numeric = True
+            elif col_role not in {"invoice", "customer", "date", "segment"}:
+                parsed_ratio = float(pd.to_numeric(non_null, errors="coerce").notna().mean())
+                if parsed_ratio >= 0.5:
+                    is_coercible_numeric = True
+
+        if is_native_numeric or is_coercible_numeric:
             numeric_stats = _compute_numeric_stats(series)
         elif unique_count <= 50 and unique_count > 0:
             vc = non_null.astype(str).value_counts()
@@ -163,6 +177,7 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
     # 1. Cancellations & Returns (T1_CANCELLATION_LEAK)
     cancel_count = 0
     neg_qty_count = 0
+    zero_qty_count = 0
     affected_t1: list[str] = []
 
     if roles.invoice_col and roles.invoice_col in df.columns:
@@ -172,30 +187,70 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
             affected_t1.append(roles.invoice_col)
 
     if roles.quantity_col and roles.quantity_col in df.columns:
-        qty_num = pd.to_numeric(df[roles.quantity_col], errors="coerce")
-        neg_qty_count = int((qty_num <= 0).sum())
-        if neg_qty_count > 0:
+        qty_raw = df[roles.quantity_col]
+        qty_num = pd.to_numeric(qty_raw, errors="coerce")
+        neg_qty_count = int((qty_num < 0).sum())
+        zero_qty_count = int((qty_num == 0).sum())
+        invalid_qty_count = max(0, int(qty_raw.notna().sum()) - int(qty_num.notna().sum()))
+        if neg_qty_count > 0 or zero_qty_count > 0 or invalid_qty_count > 0:
             affected_t1.append(roles.quantity_col)
+    else:
+        invalid_qty_count = 0
 
-    if cancel_count > 0 or neg_qty_count > 0:
+    if cancel_count > 0 or neg_qty_count > 0 or zero_qty_count > 0:
         parts = []
         if cancel_count > 0:
             parts.append(f"{cancel_count} 'C'-prefixed cancellation invoices")
         if neg_qty_count > 0:
-            parts.append(f"{neg_qty_count} non-positive quantity rows")
+            parts.append(f"{neg_qty_count} negative-quantity return rows")
+        if zero_qty_count > 0:
+            parts.append(f"{zero_qty_count} zero-quantity rows")
+        if invalid_qty_count > 0:
+            parts.append(f"{invalid_qty_count} corrupted non-numeric quantity strings")
+        has_returns = cancel_count > 0 or neg_qty_count > 0
+        title_prefix = (
+            "Cancellation & Return Rows Detected"
+            if has_returns
+            else "Zero-Quantity Rows Detected"
+        )
+        detail = (
+            "Confirmed boundary breakdown — separate negative-quantity returns (< 0), zero-quantity entries (== 0), "
+            "and corrupted strings via pd.to_numeric(..., errors='coerce') before computing sales or AOV."
+            if has_returns
+            else (
+                "Confirmed 0 negative-quantity rows; zero-quantity rows contribute $0 revenue and can distort "
+                "per-order averages (AOV). Verify whether they are cancelled orders or data-entry anomalies."
+            )
+        )
         warnings.append(
             HealthWarning(
                 id="warn_cancellations",
-                severity="critical",
+                severity="critical" if has_returns else "warning",
                 category="T1_CANCELLATION_LEAK",
-                title=f"Cancellation & Return Rows Detected ({' & '.join(parts)})",
-                detail=(
-                    "Including cancellation invoices or negative/zero quantities in gross sales or AOV "
-                    "calculations silently corrupts revenue metrics. Separate gross sales from returns or filter them out."
-                ),
+                title=f"{title_prefix} ({' & '.join(parts)})",
+                detail=detail,
                 affected_columns=affected_t1,
             )
         )
+
+    # 1b. Corrupted Non-Numeric Strings in Numeric Columns
+    for cp in col_profiles:
+        if cp.numeric_stats and cp.numeric_stats.invalid_string_count > 0:
+            warnings.append(
+                HealthWarning(
+                    id=f"warn_corrupted_{cp.name}",
+                    severity="critical",
+                    category="DATA_CORRUPTION",
+                    title=(
+                        f"{cp.numeric_stats.invalid_string_count} Invalid Non-Numeric Strings in '{cp.name}'"
+                    ),
+                    detail=(
+                        f"Column '{cp.name}' contains {cp.numeric_stats.invalid_string_count} non-numeric string entries "
+                        "(e.g. 'N/A', text labels). Coerce with pd.to_numeric(df[col], errors='coerce') and report corrupted row count explicitly."
+                    ),
+                    affected_columns=[cp.name],
+                )
+            )
 
     # 2. Missing Customer / Attribution IDs (T4_MISSING_ID_BIAS)
     for cp in col_profiles:
