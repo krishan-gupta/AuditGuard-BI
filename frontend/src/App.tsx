@@ -47,8 +47,28 @@ export function App() {
   const activeRunIdRef = useRef(0);
 
   useEffect(() => {
-    fetchHealth().then(setHealth).catch(() => {});
-    fetchPresets().then(setPresets).catch(() => {});
+    let cancelled = false;
+    let attempts = 0;
+
+    const loadInitial = async () => {
+      try {
+        const [h, p] = await Promise.all([fetchHealth(), fetchPresets()]);
+        if (!cancelled) {
+          setHealth(h);
+          setPresets(p);
+        }
+      } catch {
+        attempts += 1;
+        if (!cancelled && attempts < 10) {
+          setTimeout(loadInitial, 2000);
+        }
+      }
+    };
+
+    loadInitial();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const resetAnalysisState = () => {
