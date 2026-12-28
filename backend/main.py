@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from typing import Any, AsyncGenerator
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -16,10 +17,11 @@ from backend.config import get_settings
 from backend.graph import (
     RunCancelledError,
     build_guardrail_graph,
-    clear_session_cancelled,
     create_initial_state,
-    is_session_cancelled,
+    is_run_cancelled,
+    mark_run_cancelled,
     mark_session_cancelled,
+    register_session_run,
 )
 from backend.pdf_report import generate_audit_pdf
 from backend.sandbox import sanitize_json
@@ -157,7 +159,8 @@ async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResp
     if not req.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
-    clear_session_cancelled(sess.session_id)
+    run_id = uuid.uuid4().hex[:12]
+    register_session_run(sess.session_id, run_id)
     profile_summary = compact_profile_for_prompt(sess.profile)
     sample_rows = sess.preview_rows[:3]
     col_names = [c.name for c in sess.profile.columns]
@@ -170,6 +173,7 @@ async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResp
             user_query=req.query.strip(),
             profile_summary=profile_summary,
             sample_rows=sample_rows,
+            run_id=run_id,
         )
 
         # Optionally launch baseline concurrently in a thread
@@ -208,13 +212,35 @@ async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResp
         all_events: list[dict[str, Any]] = []
         stopped = False
 
-        # Stream LangGraph node updates
+        # Stream LangGraph node updates with 0.3s cancellation/disconnect polling
+        stream_iter = graph.astream(initial_state, stream_mode="updates").__aiter__()
+        pending_task: asyncio.Task[Any] | None = None
         try:
-            async for chunk in graph.astream(initial_state, stream_mode="updates"):
-                if is_session_cancelled(sess.session_id) or await request.is_disconnected():
-                    mark_session_cancelled(sess.session_id)
+            while True:
+                if is_run_cancelled(run_id) or await request.is_disconnected():
+                    mark_run_cancelled(run_id)
                     stopped = True
                     break
+
+                if pending_task is None:
+                    pending_task = asyncio.create_task(stream_iter.__anext__())
+
+                done, _ = await asyncio.wait({pending_task}, timeout=0.3)
+                if not done:
+                    continue
+
+                try:
+                    chunk = pending_task.result()
+                except StopAsyncIteration:
+                    pending_task = None
+                    break
+                pending_task = None
+
+                if is_run_cancelled(run_id) or await request.is_disconnected():
+                    mark_run_cancelled(run_id)
+                    stopped = True
+                    break
+
                 for _node_name, node_update in chunk.items():
                     if not isinstance(node_update, dict):
                         continue
@@ -256,11 +282,13 @@ async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResp
                 "final_code": final_state.get("generated_code", ""),
                 "traps_caught": [],
             }
+        finally:
+            if pending_task is not None and not pending_task.done():
+                pending_task.cancel()
 
-        if stopped or is_session_cancelled(sess.session_id) or await request.is_disconnected():
+        if stopped or is_run_cancelled(run_id) or await request.is_disconnected():
             if baseline_task is not None and not baseline_task.done():
                 baseline_task.cancel()
-            clear_session_cancelled(sess.session_id)
             return
 
         if baseline_task is not None:

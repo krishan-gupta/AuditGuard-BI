@@ -16,30 +16,60 @@ from backend.config import get_settings
 from backend.sandbox import execute_in_sandbox, sanitize_json
 
 _CANCEL_LOCK = threading.Lock()
-_CANCELLED_SESSIONS: set[str] = set()
+_CANCELLED_RUNS: set[str] = set()
+_ACTIVE_SESSION_RUN: dict[str, str] = {}
 
 
 class RunCancelledError(Exception):
     """Raised when an active analysis run is stopped by the user."""
 
 
+def register_session_run(session_id: str, run_id: str) -> None:
+    with _CANCEL_LOCK:
+        prev = _ACTIVE_SESSION_RUN.get(session_id)
+        if prev and prev != run_id:
+            _CANCELLED_RUNS.add(prev)
+        _ACTIVE_SESSION_RUN[session_id] = run_id
+        _CANCELLED_RUNS.discard(run_id)
+
+
+def mark_run_cancelled(run_id: str) -> None:
+    if not run_id:
+        return
+    with _CANCEL_LOCK:
+        _CANCELLED_RUNS.add(run_id)
+
+
 def mark_session_cancelled(session_id: str) -> None:
     with _CANCEL_LOCK:
-        _CANCELLED_SESSIONS.add(session_id)
+        run_id = _ACTIVE_SESSION_RUN.get(session_id)
+        if run_id:
+            _CANCELLED_RUNS.add(run_id)
 
 
 def clear_session_cancelled(session_id: str) -> None:
     with _CANCEL_LOCK:
-        _CANCELLED_SESSIONS.discard(session_id)
+        run_id = _ACTIVE_SESSION_RUN.get(session_id)
+        if run_id:
+            _CANCELLED_RUNS.discard(run_id)
+
+
+def is_run_cancelled(run_id: str) -> bool:
+    if not run_id:
+        return False
+    with _CANCEL_LOCK:
+        return run_id in _CANCELLED_RUNS
 
 
 def is_session_cancelled(session_id: str) -> bool:
     with _CANCEL_LOCK:
-        return session_id in _CANCELLED_SESSIONS
+        run_id = _ACTIVE_SESSION_RUN.get(session_id)
+        return bool(run_id and run_id in _CANCELLED_RUNS)
 
 
 def _check_cancelled(state: "AgentState") -> None:
-    if is_session_cancelled(state["session_id"]):
+    run_id = state.get("run_id", "")
+    if run_id and is_run_cancelled(run_id):
         raise RunCancelledError("Analysis stopped by user.")
 
 
@@ -57,6 +87,7 @@ class TraceEvent(TypedDict):
 
 class AgentState(TypedDict):
     session_id: str
+    run_id: str
     csv_path: str
     user_query: str
     profile_summary: dict[str, Any]
@@ -522,9 +553,11 @@ def create_initial_state(
     user_query: str,
     profile_summary: dict[str, Any],
     sample_rows: list[dict[str, Any]],
+    run_id: str = "",
 ) -> AgentState:
     return AgentState(
         session_id=session_id,
+        run_id=run_id or uuid.uuid4().hex[:12],
         csv_path=csv_path,
         user_query=user_query,
         profile_summary=profile_summary,

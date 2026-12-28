@@ -105,45 +105,55 @@ export function WorkspacePanel({
     <main className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-[#09090b]">
       {/* Prompt Bar */}
       <div className="p-4 border-b border-zinc-800 bg-[#0d0d10] space-y-3">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!running && session && query.trim()) onRun();
-          }}
-          className="flex items-center gap-2"
-        >
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            disabled={!session || running}
-            placeholder={
-              session
-                ? 'Ask a business question (e.g. Which non-UK country has the highest AOV?)'
-                : 'Load a dataset or preset on the left to begin...'
-            }
-            className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50"
-          />
-          {running ? (
+        <div className="flex items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!running && session && query.trim()) onRun();
+            }}
+            className="flex-1 flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              disabled={!session || running}
+              placeholder={
+                session
+                  ? 'Ask a business question (e.g. Which non-UK country has the highest AOV?)'
+                  : 'Load a dataset or preset on the left to begin...'
+              }
+              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-cyan-500 disabled:opacity-50"
+            />
+            {!running && (
+              <button
+                key="run-audit-btn"
+                type="submit"
+                disabled={!session || !query.trim()}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Run Audit</span>
+              </button>
+            )}
+          </form>
+
+          {running && (
             <button
+              key="stop-audit-btn"
               type="button"
-              onClick={onStop}
-              className="px-4 py-2.5 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-rose-600/30 cursor-pointer"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onStop();
+              }}
+              className="px-4 py-2.5 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1.5 hover:bg-rose-600/30 cursor-pointer shrink-0"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>Stop</span>
             </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!session || !query.trim()}
-              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Run Audit</span>
-            </button>
           )}
-        </form>
+        </div>
 
         {/* Suggested Tricky Questions */}
         {session && session.suggested_queries.length > 0 && (

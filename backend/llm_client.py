@@ -49,6 +49,8 @@ def build_chat_model(
         base_url=cfg.resolved_base_url(),
         temperature=temperature,
         max_tokens=4096,
+        timeout=45.0,
+        max_retries=1,
         default_headers=default_headers or None,
     )
 
