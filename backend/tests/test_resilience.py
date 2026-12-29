@@ -13,6 +13,7 @@ from backend.agents.profiler import profile_csv, profile_dataframe
 from backend.baseline import run_naive_baseline
 from backend.graph import _format_latency
 from backend.llm_client import LLMCallResult, _strip_json_fences
+from backend.pdf_report import _pdf_safe, generate_audit_pdf
 from backend.sandbox import execute_in_sandbox, validate_code_ast
 from backend.schemas import AnalystCodeResponse
 
@@ -194,3 +195,42 @@ result['metrics'] = {
     assert sb.result["metrics"]["negative_count"] == 5
     assert sb.result["metrics"]["zero_count"] == 6
     assert sb.result["metrics"]["invalid_string_count"] == 4
+
+
+def test_pdf_unicode_sanitization_and_embedded_chart():
+    # Ensure non-breaking hyphens, narrow no-break spaces, and math symbols never become '?'
+    raw = "Campaign\u2011A rate is 5.79\u202f% (z\u202f=\u202f8.91, p\u202f=\u202f3.25\u00d710\u207b\u00b9\u00b9)"
+    safe = _pdf_safe(raw)
+    assert "?" not in safe
+    assert "Campaign-A" in safe
+    assert "5.79 %" in safe
+    assert "z = 8.91" in safe
+
+    pdf_bytes = generate_audit_pdf(
+        session_id="pdfchart1",
+        query="Compare Campaign\u2011A vs Campaign\u2011B conversion rate",
+        profile={"row_count": 200, "col_count": 6, "warnings": []},
+        report={
+            "verification_status": "revised_after_critic",
+            "status_label": "Revised after Critic Catch",
+            "headline": "Campaign\u2011B outperforms Campaign\u2011A at 5.79\u202f% vs 3.0\u202f%.",
+            "insight": ["Two\u2011proportion z\u2011test (z\u202f=\u202f8.91, p\u202f=\u202f3.25\u00d710\u207b\u00b9\u00b9)."],
+            "recommended_action": "Scale Campaign\u2011B.",
+            "metrics": {"campaign_a_rate": 0.03, "campaign_b_rate": 0.0579},
+            "chart_spec": {
+                "type": "grouped_bar",
+                "title": "Conversion Rate by Campaign & Device",
+                "x_key": "campaign",
+                "y_keys": ["desktop_rate", "mobile_rate"],
+                "y_labels": {"desktop_rate": "Desktop (%)", "mobile_rate": "Mobile (%)"},
+                "data": [
+                    {"campaign": "Campaign A", "desktop_rate": 7.0, "mobile_rate": 3.0},
+                    {"campaign": "Campaign B", "desktop_rate": 8.0, "mobile_rate": 4.5},
+                ],
+            },
+            "traps_caught": ["T5_SIMPSONS_PARADOX"],
+        },
+    )
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert b"/Subtype /Image" in pdf_bytes
+    assert len(pdf_bytes) > 8000

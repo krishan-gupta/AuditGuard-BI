@@ -41,7 +41,7 @@ set /a WAIT_COUNT=0
 set /a WAIT_COUNT+=1
 curl.exe -sf http://127.0.0.1:8000/api/health >nul 2>&1
 if not errorlevel 1 goto open_browser
-if %WAIT_COUNT% geq 25 goto open_browser
+if %WAIT_COUNT% geq 60 goto open_browser
 timeout /t 1 /nobreak >nul
 goto wait_loop
 

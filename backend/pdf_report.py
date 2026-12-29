@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,24 +27,51 @@ PALETTE = {
     "text_muted": (75, 85, 99),     # #4B5563
 }
 
+CHART_HEX = ["#3B82F6", "#16A34A", "#D97706", "#8B5CF6", "#DC2626"]
+
 
 def _pdf_safe(text: Any) -> str:
-    """Sanitize text for built-in PDF latin-1 fonts and strip inline markdown markers."""
-    s = str(text or "")
+    """Normalize Unicode to clean ASCII/latin-1 without stray '?' artifacts."""
+    s = unicodedata.normalize("NFKC", str(text or ""))
     s = s.replace("**", "").replace("`", "")
     replacements = {
-        "\u2014": "-",
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u2012": "-",
         "\u2013": "-",
+        "\u2014": "-",
+        "\u2015": "-",
+        "\u2212": "-",
+        "\u207b": "-",
         "\u2022": "*",
         "\u2018": "'",
         "\u2019": "'",
         "\u201c": '"',
         "\u201d": '"',
         "\u00d7": "x",
+        "\u2192": "->",
+        "\u2190": "<-",
+        "\u2248": "~=",
+        "\u2264": "<=",
+        "\u2265": ">=",
+        "\u2260": "!=",
+        "\u00b1": "+/-",
+        "\u20ac": "EUR ",
+        "\u20b9": "INR ",
+        "\u00a3": "GBP ",
+        "\u200b": "",
+        "\u200c": "",
+        "\u200d": "",
+        "\ufeff": "",
+        "\u00a0": " ",
+        "\u202f": " ",
+        "\u2009": " ",
+        "\u200a": " ",
     }
     for src, dst in replacements.items():
         s = s.replace(src, dst)
-    return s.encode("latin-1", "replace").decode("latin-1")
+    # Strip any remaining unsupported symbols cleanly instead of inserting '?'
+    return s.encode("latin-1", "ignore").decode("latin-1")
 
 
 class AuditPDF(FPDF):
@@ -71,7 +100,6 @@ def _section_heading(pdf: AuditPDF, number: str, title: str) -> None:
         pdf.add_page()
         y = pdf.get_y()
 
-    # Left accent bar + title
     pdf.set_fill_color(*PALETTE["primary"])
     pdf.rect(pdf.l_margin, y + 1, 2.2, 6, style="F")
     pdf.set_xy(pdf.l_margin + 4.5, y)
@@ -104,6 +132,122 @@ def _format_metric_value(val: Any) -> str:
     return _pdf_safe(val)
 
 
+def _render_chart_png(
+    chart_spec: dict[str, Any] | None,
+    metrics: dict[str, Any],
+) -> io.BytesIO | None:
+    """Render a clean corporate-styled Matplotlib chart PNG from chart_spec or numeric metrics."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    data = (chart_spec or {}).get("data") if isinstance(chart_spec, dict) else None
+    if isinstance(data, list) and len(data) > 0:
+        first = data[0] if isinstance(data[0], dict) else {}
+        keys = list(first.keys())
+        if keys:
+            x_key = chart_spec.get("x_key")
+            if not x_key or x_key not in keys:
+                x_key = next((k for k in keys if isinstance(first.get(k), str)), keys[0])
+            raw_y = chart_spec.get("y_keys") or []
+            y_keys = [k for k in raw_y if k in keys]
+            if not y_keys:
+                y_keys = [
+                    k for k in keys
+                    if k != x_key and isinstance(first.get(k), (int, float))
+                ][:3]
+            if y_keys:
+                rows = data[:15]
+                x_vals = [_pdf_safe(r.get(x_key, ""))[:18] for r in rows]
+                y_labels = chart_spec.get("y_labels") or {}
+                chart_type = str(chart_spec.get("type", "bar")).lower()
+                title = _pdf_safe(chart_spec.get("title") or "Computed Analytics")
+
+                fig, ax = plt.subplots(figsize=(7.2, 3.2), dpi=180)
+                fig.patch.set_facecolor("#FFFFFF")
+                ax.set_facecolor("#F8FAFC")
+
+                if chart_type == "line":
+                    for idx, yk in enumerate(y_keys):
+                        ys = [float(r.get(yk) or 0) for r in rows]
+                        ax.plot(
+                            x_vals,
+                            ys,
+                            marker="o",
+                            linewidth=2.0,
+                            color=CHART_HEX[idx % len(CHART_HEX)],
+                            label=_pdf_safe(y_labels.get(yk, yk)),
+                        )
+                elif chart_type == "scatter" and len(y_keys) >= 1:
+                    xs = [float(r.get(x_key) or 0) for r in rows]
+                    ys = [float(r.get(y_keys[0]) or 0) for r in rows]
+                    ax.scatter(xs, ys, color=CHART_HEX[0], alpha=0.85, s=40)
+                    ax.set_xlabel(_pdf_safe(x_key), fontsize=8.5, color="#4B5563")
+                else:
+                    n_series = len(y_keys)
+                    width = 0.72 / max(1, n_series)
+                    x_pos = list(range(len(x_vals)))
+                    for idx, yk in enumerate(y_keys):
+                        ys = [float(r.get(yk) or 0) for r in rows]
+                        offsets = [x + (idx - (n_series - 1) / 2) * width for x in x_pos]
+                        ax.bar(
+                            offsets,
+                            ys,
+                            width=width * 0.92,
+                            color=CHART_HEX[idx % len(CHART_HEX)],
+                            label=_pdf_safe(y_labels.get(yk, yk)),
+                            zorder=3,
+                        )
+                    ax.set_xticks(x_pos)
+                    ax.set_xticklabels(x_vals, rotation=20 if len(x_vals) > 5 else 0, ha="right" if len(x_vals) > 5 else "center")
+
+                ax.set_title(title, fontsize=10, fontweight="bold", color="#111827", pad=10)
+                ax.tick_params(axis="both", labelsize=8, colors="#4B5563")
+                ax.grid(axis="y", linestyle="--", linewidth=0.6, color="#CBD5E1", alpha=0.8, zorder=0)
+                for spine in ("top", "right"):
+                    ax.spines[spine].set_visible(False)
+                ax.spines["left"].set_color("#CBD5E1")
+                ax.spines["bottom"].set_color("#CBD5E1")
+                if n_legend := (len(y_keys) > 1 or chart_type == "line"):
+                    if n_legend:
+                        ax.legend(frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0", fontsize=7.5)
+
+                plt.tight_layout()
+                buf = io.BytesIO()
+                fig.savefig(buf, format="png", dpi=180)
+                plt.close(fig)
+                buf.seek(0)
+                return buf
+
+    # Fallback: plot numeric scalar metrics when no chart_spec was returned
+    num_items = [
+        (_pdf_safe(k)[:26], float(v))
+        for k, v in (metrics or {}).items()
+        if isinstance(v, (int, float)) and not isinstance(v, bool)
+    ][:8]
+    if len(num_items) >= 2:
+        labels = [item[0] for item in num_items][::-1]
+        vals = [item[1] for item in num_items][::-1]
+        fig, ax = plt.subplots(figsize=(7.2, 2.8), dpi=180)
+        fig.patch.set_facecolor("#FFFFFF")
+        ax.set_facecolor("#F8FAFC")
+        colors = [CHART_HEX[0] if v >= 0 else CHART_HEX[4] for v in vals]
+        ax.barh(labels, vals, color=colors, height=0.55, zorder=3)
+        ax.set_title("Key Computed Metrics Overview", fontsize=10, fontweight="bold", color="#111827", pad=8)
+        ax.tick_params(axis="both", labelsize=8, colors="#4B5563")
+        ax.grid(axis="x", linestyle="--", linewidth=0.6, color="#CBD5E1", alpha=0.8, zorder=0)
+        for spine in ("top", "right"):
+            ax.spines[spine].set_visible(False)
+        plt.tight_layout()
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=180)
+        plt.close(fig)
+        buf.seek(0)
+        return buf
+
+    return None
+
+
 def generate_audit_pdf(
     session_id: str,
     query: str,
@@ -116,6 +260,7 @@ def generate_audit_pdf(
     insights = report.get("insight", []) or []
     metrics = report.get("metrics", {}) or {}
     stat_tests = report.get("statistical_tests", []) or []
+    chart_spec = report.get("chart_spec")
 
     status_code = str(report.get("verification_status", ""))
     status_label = str(report.get("status_label", status_code or "Unknown"))
@@ -143,7 +288,6 @@ def generate_audit_pdf(
     pdf.set_text_color(148, 163, 184)
     pdf.cell(usable_w * 0.65, 6, "Executive Audit & Statistical Verification Report")
 
-    # Right-aligned Verification Pill inside banner
     pill_w = 56
     pill_x = pdf.w - pdf.r_margin - pill_w
     pdf.set_fill_color(*badge_bg)
@@ -161,7 +305,6 @@ def generate_audit_pdf(
     pdf.set_fill_color(*PALETTE["surface_muted"])
     pdf.set_draw_color(*PALETTE["border"])
 
-    # Measure query height by rendering inside padded card
     pdf.set_xy(pdf.l_margin + 4, card_y + 3)
     pdf.set_font("Helvetica", "B", 8.5)
     pdf.set_text_color(*PALETTE["text_muted"])
@@ -173,7 +316,6 @@ def generate_audit_pdf(
     pdf.multi_cell(usable_w - 8, 5.5, _pdf_safe(query), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
 
-    # 3-column metadata strip
     col_w = (usable_w - 8) / 3
     meta_y = pdf.get_y()
     meta_items = [
@@ -246,17 +388,33 @@ def generate_audit_pdf(
         pdf.rect(pdf.l_margin, a_y, 2.2, a_end - a_y, style="F")
         pdf.set_y(a_end + 2)
 
-    # --- Section 2: Agent 1 - Dataset Health Warnings ---
-    _section_heading(pdf, "2", "Agent 1 - Dataset Health Warnings")
+    # --- Section 2: Visual Analytics Chart ---
+    chart_png = _render_chart_png(chart_spec, metrics)
+    section_num = 2
+    if chart_png is not None:
+        if pdf.get_y() > pdf.h - 95:
+            pdf.add_page()
+        _section_heading(pdf, str(section_num), "Visual Analytics")
+        img_y = pdf.get_y()
+        pdf.set_draw_color(*PALETTE["border"])
+        pdf.image(chart_png, x=pdf.l_margin + 1, y=img_y + 1, w=usable_w - 2)
+        img_h = (usable_w - 2) * (3.2 / 7.2) + 2
+        pdf.rect(pdf.l_margin, img_y, usable_w, img_h, style="D")
+        pdf.set_y(img_y + img_h + 3)
+        section_num += 1
+
+    # --- Section: Agent 1 - Dataset Health Warnings ---
+    _section_heading(pdf, str(section_num), "Agent 1 - Dataset Health Warnings")
+    section_num += 1
     if warnings:
         for w in warnings:
             sev = str(w.get("severity", "info")).lower()
             if sev == "critical":
-                bar_col, bg_col = PALETTE["danger"], PALETTE["danger_bg"]
+                bar_col = PALETTE["danger"]
             elif sev == "warning":
-                bar_col, bg_col = PALETTE["warning"], PALETTE["warning_bg"]
+                bar_col = PALETTE["warning"]
             else:
-                bar_col, bg_col = PALETTE["primary"], PALETTE["info_bg"]
+                bar_col = PALETTE["primary"]
 
             if pdf.get_y() > pdf.h - 32:
                 pdf.add_page()
@@ -293,8 +451,9 @@ def generate_audit_pdf(
         pdf.set_text_color(*PALETTE["text_muted"])
         pdf.cell(0, 6, "No dataset health warnings flagged.", new_x="LMARGIN", new_y="NEXT")
 
-    # --- Section 3: Agent 3 - Statistical Traps Caught ---
-    _section_heading(pdf, "3", "Agent 3 - Statistical & Business-Logic Audit")
+    # --- Section: Agent 3 - Statistical Traps Caught ---
+    _section_heading(pdf, str(section_num), "Agent 3 - Statistical & Business-Logic Audit")
+    section_num += 1
     if traps:
         pdf.set_font("Courier", "B", 9.5)
         pdf.set_text_color(*PALETTE["danger"])
@@ -312,14 +471,13 @@ def generate_audit_pdf(
             new_y="NEXT",
         )
 
-    # --- Section 4: Key Metrics & Statistical Verification Table ---
+    # --- Section: Key Metrics & Statistical Verification Table ---
     if metrics or stat_tests:
-        _section_heading(pdf, "4", "Key Metrics & Statistical Verification")
+        _section_heading(pdf, str(section_num), "Key Metrics & Statistical Verification")
 
         if metrics:
             col1_w = usable_w * 0.58
             col2_w = usable_w * 0.42
-            # Table Header
             pdf.set_fill_color(*PALETTE["header_bg"])
             pdf.set_text_color(255, 255, 255)
             pdf.set_font("Helvetica", "B", 8.5)
