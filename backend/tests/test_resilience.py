@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from backend.agents.analyst import clean_generated_code
+from backend.agents.analyst import _clean_action_text, _clean_bullet_item, clean_generated_code
 from backend.agents.profiler import profile_csv, profile_dataframe
 from backend.baseline import run_naive_baseline
 from backend.graph import _format_latency
@@ -205,6 +205,8 @@ def test_pdf_unicode_sanitization_and_embedded_chart():
     assert "Campaign-A" in safe
     assert "5.79 %" in safe
     assert "z = 8.91" in safe
+    assert _clean_bullet_item("- Paid Social: 80 orders") == "Paid Social: 80 orders"
+    assert _clean_action_text("Capture IDs. Suggested steps:") == "Capture IDs."
 
     pdf_bytes = generate_audit_pdf(
         session_id="pdfchart1",
@@ -214,9 +216,21 @@ def test_pdf_unicode_sanitization_and_embedded_chart():
             "verification_status": "revised_after_critic",
             "status_label": "Revised after Critic Catch",
             "headline": "Campaign\u2011B outperforms Campaign\u2011A at 5.79\u202f% vs 3.0\u202f%.",
-            "insight": ["Two\u2011proportion z\u2011test (z\u202f=\u202f8.91, p\u202f=\u202f3.25\u00d710\u207b\u00b9\u00b9)."],
-            "recommended_action": "Scale Campaign\u2011B.",
+            "insight": ["- Two\u2011proportion z\u2011test (z\u202f=\u202f8.91, p\u202f=\u202f3.25\u00d710\u207b\u00b9\u00b9)."],
+            "recommended_action": "Scale Campaign\u2011B. Suggested steps:",
             "metrics": {"campaign_a_rate": 0.03, "campaign_b_rate": 0.0579},
+            "table": [
+                {"campaign": "Campaign A", "desktop_rate": 7.0, "mobile_rate": 3.0},
+                {"campaign": "Campaign B", "desktop_rate": 8.0, "mobile_rate": 4.5},
+            ],
+            "audit_checks_passed": [
+                "T1_CANCELLATION_LEAK",
+                "T2_OUTLIER_SKEW",
+                "T3_SMALL_SAMPLE",
+                "T4_MISSING_ID_BIAS",
+                "T5_SIMPSONS_PARADOX",
+                "T6_SPURIOUS_CORRELATION",
+            ],
             "chart_spec": {
                 "type": "grouped_bar",
                 "title": "Conversion Rate by Campaign & Device",
@@ -234,3 +248,27 @@ def test_pdf_unicode_sanitization_and_embedded_chart():
     assert pdf_bytes.startswith(b"%PDF-")
     assert b"/Subtype /Image" in pdf_bytes
     assert len(pdf_bytes) > 8000
+
+    # Also verify fallback chart rendering (no chart_spec) and proportional numeric table formatting
+    fallback_pdf = generate_audit_pdf(
+        session_id="pdffallback",
+        query="Check repeat rate by category",
+        profile={"row_count": 120, "col_count": 5, "warnings": []},
+        report={
+            "verification_status": "verified_first_pass",
+            "status_label": "Verified (1st Pass)",
+            "headline": "Luxury Candles repeat rate requires small-sample caution.",
+            "insight": ["- Skincare leads reliable segments."],
+            "recommended_action": "Wait for n >= 30.",
+            "metrics": {"negative_count": 0, "zero_count": 73, "invalid_string_count": 0},
+            "table": [
+                {"category": "Luxury Candles", "repeat_rate": 1.0, "n": 3, "lower_bound": 0.4385},
+                {"category": "Skincare", "repeat_rate": 0.4235, "n": 85, "lower_bound": 0.324},
+            ],
+            "audit_checks_passed": ["T1_CANCELLATION_LEAK", "T3_SMALL_SAMPLE"],
+            "chart_spec": None,
+            "traps_caught": [],
+        },
+    )
+    assert fallback_pdf.startswith(b"%PDF-")
+    assert b"/Subtype /Image" in fallback_pdf

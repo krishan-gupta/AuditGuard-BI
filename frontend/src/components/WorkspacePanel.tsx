@@ -13,6 +13,7 @@ import type {
   FinalReport,
   InitialSnapshot,
 } from '../types/api';
+import { cleanBulletText } from '../utils/format';
 import { BaselineCompare } from './BaselineCompare';
 import { ChartRenderer } from './ChartRenderer';
 import { FormattedText } from './FormattedText';
@@ -29,6 +30,7 @@ interface WorkspacePanelProps {
   initialSnapshot: InitialSnapshot | null;
   baselineResult: BaselineResult | null;
   compareMode: boolean;
+  totalLatencyMs: number;
   errorMsg: string | null;
 }
 
@@ -94,6 +96,7 @@ export function WorkspacePanel({
   initialSnapshot,
   baselineResult,
   compareMode,
+  totalLatencyMs,
   errorMsg,
 }: WorkspacePanelProps) {
   const showDiff =
@@ -235,11 +238,14 @@ export function WorkspacePanel({
               </h2>
               {finalReport.insight.length > 0 && (
                 <ul className="space-y-1.5 text-xs text-zinc-300 list-disc pl-5">
-                  {finalReport.insight.map((line, i) => (
-                    <li key={i}>
-                      <FormattedText text={line} />
-                    </li>
-                  ))}
+                  {finalReport.insight
+                    .map(cleanBulletText)
+                    .filter((t) => t && !t.endsWith(':'))
+                    .map((line, i) => (
+                      <li key={i}>
+                        <FormattedText text={line} />
+                      </li>
+                    ))}
                 </ul>
               )}
               {finalReport.recommended_action && (
@@ -256,7 +262,11 @@ export function WorkspacePanel({
             </div>
 
             {compareMode && baselineResult && (
-              <BaselineCompare baseline={baselineResult} guardrail={finalReport} />
+              <BaselineCompare
+                baseline={baselineResult}
+                guardrail={finalReport}
+                guardrailLatencyMs={totalLatencyMs}
+              />
             )}
           </>
         )}

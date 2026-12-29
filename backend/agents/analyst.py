@@ -175,9 +175,25 @@ Synthesize the verified sandbox execution results into a concise, executive-read
 Rules:
 - Reference ONLY exact computed numbers present in `execution_output`. Never invent or extrapolate metrics.
 - Explicitly report confirmed boundary counts (`negative_count` < 0, `zero_count` == 0, `invalid_string_count` corrupted strings) separately—never label zero-quantity rows as returns if `negative_count == 0`, and never assume no negatives without citing `negative_count == 0`.
+- Write each `draft_insight` item as a single plain sentence WITHOUT leading bullets (`-`, `*`), and avoid header-only stubs like `"Per-channel breakdown:"`.
+- Write `recommended_action` as 1–2 complete, self-contained sentences ending in a period; NEVER end with a dangling colon or `"Suggested steps:"`.
 - Highlight any caveats, sample-size limitations, or methodological adjustments clearly.
-- Provide a concrete, actionable business recommendation grounded in the data.
 """
+
+
+def _clean_bullet_item(text: str) -> str:
+    cleaned = _strip_colon_prefix(text).strip()
+    cleaned = re.sub(r"^(?:[-*•]\s+)+", "", cleaned)
+    return cleaned.strip()
+
+
+def _clean_action_text(text: str) -> str:
+    cleaned = _strip_colon_prefix(text).strip()
+    # Strip dangling lead-in stubs like "... Suggested steps:" or trailing ":"
+    cleaned = re.sub(r"\s*(?:Suggested steps|Next steps|Action steps)\s*:\s*$", "", cleaned, flags=re.IGNORECASE)
+    if cleaned.endswith(":"):
+        cleaned = cleaned[:-1].strip() + "."
+    return cleaned
 
 
 def generate_analysis_code(
@@ -290,9 +306,13 @@ def synthesize_insight(
         temperature=0.1,
     )
     res.parsed.headline = _strip_colon_prefix(res.parsed.headline)
-    res.parsed.draft_insight = [_strip_colon_prefix(b) for b in res.parsed.draft_insight]
-    res.parsed.recommended_action = _strip_colon_prefix(res.parsed.recommended_action)
-    res.parsed.caveats = [_strip_colon_prefix(c) for c in res.parsed.caveats]
+    res.parsed.draft_insight = [
+        cleaned
+        for b in res.parsed.draft_insight
+        if (cleaned := _clean_bullet_item(b)) and not cleaned.endswith(":")
+    ]
+    res.parsed.recommended_action = _clean_action_text(res.parsed.recommended_action)
+    res.parsed.caveats = [_clean_bullet_item(c) for c in res.parsed.caveats if _clean_bullet_item(c)]
     return res
 
 

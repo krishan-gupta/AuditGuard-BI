@@ -248,6 +248,7 @@ export function App() {
           initialSnapshot={initialSnapshot}
           baselineResult={baselineResult}
           compareMode={compareMode}
+          totalLatencyMs={totalLatencyMs}
           errorMsg={errorMsg}
         />
 

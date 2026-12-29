@@ -1,24 +1,32 @@
 import { AlertCircle, ShieldCheck, Zap } from 'lucide-react';
 import type { BaselineResult, FinalReport } from '../types/api';
-import { formatLatency } from '../utils/format';
+import { cleanBulletText, formatLatency } from '../utils/format';
 import { FormattedText } from './FormattedText';
 
 interface BaselineCompareProps {
   baseline: BaselineResult;
   guardrail: FinalReport;
+  guardrailLatencyMs?: number;
 }
 
-export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
+export function BaselineCompare({
+  baseline,
+  guardrail,
+  guardrailLatencyMs = 0,
+}: BaselineCompareProps) {
   return (
     <div className="bg-[#111114] border border-cyan-500/30 rounded-xl overflow-hidden">
-      <div className="px-4 py-2.5 bg-cyan-500/10 border-b border-cyan-500/20 flex items-center justify-between">
+      <div className="px-4 py-2.5 bg-cyan-500/10 border-b border-cyan-500/20 flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
           <Zap className="w-4 h-4" />
           <span>Side-by-Side: Naive Single-Prompt LLM vs. 3-Agent Guardrail</span>
         </div>
-        <span className="text-[11px] font-mono text-zinc-400">
-          Naive Latency: {formatLatency(baseline.latency_ms)}
-        </span>
+        <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-400">
+          <span>Naive: {formatLatency(baseline.latency_ms)}</span>
+          {guardrailLatencyMs > 0 && (
+            <span>Guardrail: {formatLatency(guardrailLatencyMs)}</span>
+          )}
+        </div>
       </div>
 
       <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -36,12 +44,15 @@ export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
           <p className="text-xs font-medium text-zinc-100">
             <FormattedText text={baseline.headline} />
           </p>
-          <ul className="space-y-1 text-xs text-zinc-400 list-disc pl-4">
-            {baseline.insight.map((item, idx) => (
-              <li key={idx}>
-                <FormattedText text={item} />
-              </li>
-            ))}
+          <ul className="space-y-1 text-xs text-zinc-300 list-disc pl-4">
+            {baseline.insight
+              .map(cleanBulletText)
+              .filter((t) => t && !t.endsWith(':'))
+              .map((item, idx) => (
+                <li key={idx}>
+                  <FormattedText text={item} />
+                </li>
+              ))}
           </ul>
           {baseline.recommended_action && (
             <div className="pt-2 border-t border-zinc-800 text-[11px] text-zinc-400">
@@ -63,11 +74,14 @@ export function BaselineCompare({ baseline, guardrail }: BaselineCompareProps) {
             <FormattedText text={guardrail.headline} />
           </p>
           <ul className="space-y-1 text-xs text-zinc-300 list-disc pl-4">
-            {guardrail.insight.map((item, idx) => (
-              <li key={idx}>
-                <FormattedText text={item} />
-              </li>
-            ))}
+            {guardrail.insight
+              .map(cleanBulletText)
+              .filter((t) => t && !t.endsWith(':'))
+              .map((item, idx) => (
+                <li key={idx}>
+                  <FormattedText text={item} />
+                </li>
+              ))}
           </ul>
           {guardrail.recommended_action && (
             <div className="pt-2 border-t border-zinc-800 text-[11px] text-emerald-200/90">

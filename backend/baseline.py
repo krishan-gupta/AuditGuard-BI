@@ -7,7 +7,12 @@ import re
 import time
 from typing import Any
 
-from backend.agents.analyst import _strip_colon_prefix, clean_generated_code
+from backend.agents.analyst import (
+    _clean_action_text,
+    _clean_bullet_item,
+    _strip_colon_prefix,
+    clean_generated_code,
+)
 from backend.config import Settings, get_settings
 from backend.llm_client import invoke_structured_llm
 from backend.sandbox import execute_in_sandbox, sanitize_json
@@ -127,8 +132,12 @@ def run_naive_baseline(
             {
                 "success": True,
                 "headline": _strip_colon_prefix(synth_res.parsed.headline),
-                "insight": [_strip_colon_prefix(b) for b in synth_res.parsed.draft_insight],
-                "recommended_action": _strip_colon_prefix(synth_res.parsed.recommended_action),
+                "insight": [
+                    cleaned
+                    for b in synth_res.parsed.draft_insight
+                    if (cleaned := _clean_bullet_item(b)) and not cleaned.endswith(":")
+                ],
+                "recommended_action": _clean_action_text(synth_res.parsed.recommended_action),
                 "code": generated_code,
                 "metrics": sb_res.result.get("metrics", {}),
                 "table": sb_res.result.get("table", []),
