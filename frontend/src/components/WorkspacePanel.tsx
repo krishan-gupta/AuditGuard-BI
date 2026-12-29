@@ -29,6 +29,7 @@ interface WorkspacePanelProps {
   finalReport: FinalReport | null;
   initialSnapshot: InitialSnapshot | null;
   baselineResult: BaselineResult | null;
+  baselineLoading: boolean;
   compareMode: boolean;
   totalLatencyMs: number;
   errorMsg: string | null;
@@ -95,6 +96,7 @@ export function WorkspacePanel({
   finalReport,
   initialSnapshot,
   baselineResult,
+  baselineLoading,
   compareMode,
   totalLatencyMs,
   errorMsg,
@@ -194,7 +196,13 @@ export function WorkspacePanel({
         {running && !finalReport && (
           <div className="p-8 rounded-xl border border-zinc-800 bg-[#111114] flex flex-col items-center justify-center gap-2 text-xs text-zinc-400">
             <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
-            <span>Running 3-Agent Guardrail pipeline... Watch the live trace on the right.</span>
+            <span>
+              {compareMode
+                ? baselineResult
+                  ? 'Running 3-Agent Guardrail pipeline... (Naive LLM comparison ready)'
+                  : 'Running 3-Agent Guardrail pipeline + Naive LLM comparison... Watch the live trace on the right.'
+                : 'Running 3-Agent Guardrail pipeline... Watch the live trace on the right.'}
+            </span>
           </div>
         )}
 
@@ -260,6 +268,13 @@ export function WorkspacePanel({
                 </div>
               )}
             </div>
+
+            {compareMode && !baselineResult && baselineLoading && (
+              <div className="bg-[#111114] border border-cyan-500/30 rounded-xl p-4 flex items-center gap-3 text-xs text-cyan-200">
+                <Loader2 className="w-4 h-4 animate-spin text-cyan-400 shrink-0" />
+                <span>Running Naive Single-Prompt LLM comparison for side-by-side audit...</span>
+              </div>
+            )}
 
             {compareMode && baselineResult && (
               <BaselineCompare

@@ -191,6 +191,7 @@ Open `http://localhost:5173` in your browser.
 | `POST` | `/api/datasets/preset/{preset_id}` | Initializes an analysis session from a built-in preset dataset. |
 | `GET` | `/api/datasets/{session_id}/preview` | Returns column metadata and sample rows for the active session. |
 | `POST` | `/api/analyze/stream` | Streams SSE events (`trace_step`, `baseline_result`, `final_result`, `done`) for a query. |
+| `POST` | `/api/analyze/baseline` | Runs the Naive Single-Prompt LLM baseline on demand (including mid-run or post-run toggle). |
 | `POST` | `/api/analyze/stop/{session_id}` | Cooperatively cancels an active streaming analysis run for `session_id`. |
 | `POST` | `/api/export/markdown` | Exports the verified audit findings and final Python script as a `.md` download. |
 | `POST` | `/api/export/pdf` | Generates and downloads a formatted executive `.pdf` audit report with embedded charts. |

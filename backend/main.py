@@ -348,6 +348,25 @@ async def analyze_stream(req: AnalyzeRequest, request: Request) -> StreamingResp
     )
 
 
+@app.post("/api/analyze/baseline")
+async def analyze_baseline(req: AnalyzeRequest) -> dict[str, Any]:
+    sess = session_store.get(req.session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    if not req.query.strip():
+        raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
+    col_names = [c.name for c in sess.profile.columns]
+    sample_rows = sess.preview_rows[:3]
+    return await asyncio.to_thread(
+        run_naive_baseline,
+        sess.csv_path,
+        req.query.strip(),
+        col_names,
+        sample_rows,
+    )
+
+
 @app.post("/api/export/markdown")
 async def export_markdown(req: ExportMarkdownRequest) -> Response:
     report = req.final_report or {}

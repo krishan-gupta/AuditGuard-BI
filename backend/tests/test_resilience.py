@@ -272,3 +272,49 @@ def test_pdf_unicode_sanitization_and_embedded_chart():
     )
     assert fallback_pdf.startswith(b"%PDF-")
     assert b"/Subtype /Image" in fallback_pdf
+
+
+def test_analyze_baseline_endpoint_supports_mid_run_comparison(tmp_path: Path):
+    from fastapi.testclient import TestClient
+
+    from backend.main import app
+    from backend.session_store import session_store
+
+    csv_path = tmp_path / "mini.csv"
+    pd.DataFrame({"category": ["A", "B"], "revenue": [100.0, 200.0]}).to_csv(csv_path, index=False)
+    sess = session_store.create_from_upload("mini.csv", csv_path.read_bytes())
+
+    client = TestClient(app)
+
+    assert client.post(
+        "/api/analyze/baseline",
+        json={"session_id": "missing_sess", "query": "What is revenue?"},
+    ).status_code == 404
+
+    assert client.post(
+        "/api/analyze/baseline",
+        json={"session_id": sess.session_id, "query": "   "},
+    ).status_code == 400
+
+    mock_baseline = {
+        "success": True,
+        "headline": "Total revenue is $300.",
+        "insight": ["Category B generated $200 vs $100 for Category A."],
+        "recommended_action": "Focus on Category B.",
+        "code": "result['metrics'] = {'total': 300}",
+        "metrics": {"total": 300},
+        "table": [],
+        "chart_spec": None,
+        "latency_ms": 120,
+        "latency_s": 0.12,
+        "tokens": {"prompt": 50, "completion": 25},
+        "error": None,
+    }
+    with patch("backend.main.run_naive_baseline", return_value=mock_baseline) as patched:
+        resp = client.post(
+            "/api/analyze/baseline",
+            json={"session_id": sess.session_id, "query": "What is revenue by category?"},
+        )
+    assert resp.status_code == 200
+    assert resp.json()["headline"] == "Total revenue is $300."
+    assert patched.call_count == 1

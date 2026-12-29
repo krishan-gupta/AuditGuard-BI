@@ -61,6 +61,28 @@ export async function stopAnalysis(sessionId: string): Promise<void> {
   }).catch(() => {});
 }
 
+export async function runBaselineComparison(
+  sessionId: string,
+  query: string,
+  signal?: AbortSignal,
+): Promise<BaselineResult> {
+  const res = await fetch(`${API_BASE}/analyze/baseline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      session_id: sessionId,
+      query,
+      include_baseline: true,
+    }),
+    signal,
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({ detail: 'Baseline comparison failed' }));
+    throw new Error(errBody.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 export async function streamAnalysis(
   sessionId: string,
   query: string,
