@@ -78,6 +78,15 @@ function StatusBanner({ report }: { report: FinalReport }) {
     );
   }
 
+  if (status === 'out_of_scope') {
+    return (
+      <div className="px-4 py-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center gap-2 text-xs font-semibold text-cyan-200">
+        <AlertTriangle className="w-4 h-4 text-cyan-400 shrink-0" />
+        <span>Out of Scope — Query does not match dataset columns; no quantitative audit run.</span>
+      </div>
+    );
+  }
+
   return (
     <div className="px-4 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 flex items-center gap-2 text-xs font-semibold text-rose-200">
       <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
@@ -248,12 +257,16 @@ export function WorkspacePanel({
                 className={`text-[11px] font-semibold uppercase tracking-wider ${
                   finalReport.verification_status === 'failed'
                     ? 'text-rose-400'
-                    : 'text-emerald-400'
+                    : finalReport.verification_status === 'out_of_scope'
+                      ? 'text-cyan-400'
+                      : 'text-emerald-400'
                 }`}
               >
                 {finalReport.verification_status === 'failed'
                   ? 'Execution Diagnostics (No Unverified Data Published)'
-                  : 'Verified Executive Insight'}
+                  : finalReport.verification_status === 'out_of_scope'
+                    ? 'Scope Assessment (No Matching Dataset Columns)'
+                    : 'Verified Executive Insight'}
               </div>
               <h2 className="text-sm font-semibold text-zinc-100">
                 <FormattedText text={finalReport.headline} />

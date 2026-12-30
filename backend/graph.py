@@ -443,9 +443,23 @@ def finalize_node(state: AgentState) -> dict[str, Any]:
     traps_caught = list(dict.fromkeys(state.get("all_traps_caught", [])))
     critic_retries = state.get("critic_retry_count", 0)
 
+    exec_out = state.get("execution_output", {}) or {}
+    is_out_of_scope = bool(exec_out.get("out_of_scope")) or (
+        bool(state.get("sandbox_success"))
+        and not exec_out.get("metrics")
+        and not exec_out.get("statistical_tests")
+        and not state.get("chart_spec")
+        and len(exec_out.get("table") or []) <= 1
+        and not (state.get("audit_checks_passed") or [])
+        and not traps_caught
+    )
+
     if not state.get("sandbox_success"):
         status = "failed"
         status_label = "Execution Failed"
+    elif is_out_of_scope:
+        status = "out_of_scope"
+        status_label = "Out of Scope (No Data Match)"
     elif state.get("critic_verdict") == "APPROVE" and critic_retries == 0 and not traps_caught:
         status = "verified_first_pass"
         status_label = "Verified (1st Pass)"
@@ -455,8 +469,6 @@ def finalize_node(state: AgentState) -> dict[str, Any]:
     else:
         status = "completed_with_caveats"
         status_label = "Completed with Caveats"
-
-    exec_out = state.get("execution_output", {}) or {}
     if status == "failed":
         raw_err = (state.get("execution_error") or "Sandbox execution failed.").strip()
         err_lines = [ln.strip() for ln in raw_err.splitlines() if ln.strip()]

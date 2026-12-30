@@ -8,15 +8,78 @@ interface VerificationDiffProps {
   finalReport: FinalReport;
 }
 
+interface MetricDeltaItem {
+  key: string;
+  kind: 'delta' | 'added' | 'removed';
+  beforeVal: unknown;
+  afterVal: unknown;
+}
+
+function buildMetricItems(
+  beforeMetrics: Record<string, unknown>,
+  afterMetrics: Record<string, unknown>,
+  limit = 6,
+): MetricDeltaItem[] {
+  const beforeKeys = Object.keys(beforeMetrics);
+  const afterKeys = Object.keys(afterMetrics);
+
+  const sharedKeys = beforeKeys
+    .filter((k) => Object.prototype.hasOwnProperty.call(afterMetrics, k))
+    .sort((a, b) => {
+      const aChanged = String(beforeMetrics[a]) !== String(afterMetrics[a]) ? 0 : 1;
+      const bChanged = String(beforeMetrics[b]) !== String(afterMetrics[b]) ? 0 : 1;
+      return aChanged - bChanged;
+    });
+
+  const afterOnly = afterKeys.filter(
+    (k) => !Object.prototype.hasOwnProperty.call(beforeMetrics, k),
+  );
+  const beforeOnly = beforeKeys.filter(
+    (k) => !Object.prototype.hasOwnProperty.call(afterMetrics, k),
+  );
+
+  const items: MetricDeltaItem[] = [];
+  for (const k of sharedKeys.slice(0, limit)) {
+    items.push({ key: k, kind: 'delta', beforeVal: beforeMetrics[k], afterVal: afterMetrics[k] });
+  }
+
+  const remaining = limit - items.length;
+  if (remaining <= 0) return items;
+
+  if (afterOnly.length > 0 && beforeOnly.length > 0) {
+    const afterQuota = Math.min(afterOnly.length, Math.ceil(remaining / 2));
+    const beforeQuota = Math.min(beforeOnly.length, remaining - afterQuota);
+    const extraAfter = Math.min(
+      afterOnly.length - afterQuota,
+      remaining - afterQuota - beforeQuota,
+    );
+    for (const k of afterOnly.slice(0, afterQuota + extraAfter)) {
+      items.push({ key: k, kind: 'added', beforeVal: undefined, afterVal: afterMetrics[k] });
+    }
+    for (const k of beforeOnly.slice(0, beforeQuota)) {
+      items.push({ key: k, kind: 'removed', beforeVal: beforeMetrics[k], afterVal: undefined });
+    }
+  } else if (afterOnly.length > 0) {
+    for (const k of afterOnly.slice(0, remaining)) {
+      items.push({ key: k, kind: 'added', beforeVal: undefined, afterVal: afterMetrics[k] });
+    }
+  } else {
+    for (const k of beforeOnly.slice(0, remaining)) {
+      items.push({ key: k, kind: 'removed', beforeVal: beforeMetrics[k], afterVal: undefined });
+    }
+  }
+
+  return items;
+}
+
 export function VerificationDiff({
   initialSnapshot,
   finalReport,
 }: VerificationDiffProps) {
   const beforeMetrics = initialSnapshot.metrics || {};
   const afterMetrics = finalReport.metrics || {};
-  const metricKeys = Array.from(
-    new Set([...Object.keys(beforeMetrics), ...Object.keys(afterMetrics)]),
-  ).slice(0, 6);
+  const metricItems = buildMetricItems(beforeMetrics, afterMetrics, 6);
+  const afterEmpty = Object.keys(afterMetrics).length === 0;
 
   return (
     <div className="bg-[#111114] border border-amber-500/30 rounded-xl overflow-hidden">
@@ -80,29 +143,52 @@ export function VerificationDiff({
         </div>
       </div>
 
-      {metricKeys.length > 0 && (
+      {metricItems.length > 0 && (
         <div className="px-4 pb-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1.5">
-            Metric Deltas
+            {afterEmpty ? 'Draft #1 Computed Metrics' : 'Metric Deltas'}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {metricKeys.map((k) => (
+            {metricItems.map((item) => (
               <div
-                key={k}
+                key={item.key}
                 className="min-w-0 overflow-hidden p-2.5 rounded-lg bg-zinc-900/80 border border-zinc-800 text-[11px]"
               >
-                <div className="font-mono text-zinc-400 truncate" title={k}>
-                  {k}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-xs min-w-0">
-                  <span className="text-rose-300/80 break-all">
-                    {formatMetricValue(beforeMetrics[k])}
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="font-mono text-zinc-400 truncate" title={item.key}>
+                    {item.key}
                   </span>
-                  <ArrowRight className="w-3 h-3 text-zinc-500 shrink-0" />
-                  <span className="text-emerald-300 font-semibold break-all">
-                    {formatMetricValue(afterMetrics[k])}
-                  </span>
+                  {item.kind === 'added' && (
+                    <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-semibold shrink-0">
+                      VERIFIED
+                    </span>
+                  )}
+                  {item.kind === 'removed' && (
+                    <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-300/90 text-[9px] font-semibold shrink-0">
+                      DRAFT #1
+                    </span>
+                  )}
                 </div>
+
+                {item.kind === 'delta' ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-xs min-w-0">
+                    <span className="text-rose-300/80 break-all">
+                      {formatMetricValue(item.beforeVal)}
+                    </span>
+                    <ArrowRight className="w-3 h-3 text-zinc-500 shrink-0" />
+                    <span className="text-emerald-300 font-semibold break-all">
+                      {formatMetricValue(item.afterVal)}
+                    </span>
+                  </div>
+                ) : item.kind === 'added' ? (
+                  <div className="mt-1 font-mono text-xs text-emerald-300 font-semibold break-all">
+                    {formatMetricValue(item.afterVal)}
+                  </div>
+                ) : (
+                  <div className="mt-1 font-mono text-xs text-rose-300/85 break-all">
+                    {formatMetricValue(item.beforeVal)}
+                  </div>
+                )}
               </div>
             ))}
           </div>

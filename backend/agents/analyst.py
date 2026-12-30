@@ -143,7 +143,7 @@ SANDBOX CONTRACT (CRITICAL):
 2. Do NOT call `open()`, `eval()`, `exec()`, `getattr()`, `to_csv()`, `read_csv()`, or any dunder attributes (`__...__`).
 3. NEVER pass a `pd.Series`, `pd.DataFrame`, or unaggregated boolean mask to `int()` or `float()`—for example, `int(df[cond].count())`, `int(qty < 0)`, `int(df[['col']].sum())`, or `int(groupby.sum())` all fail with `TypeError: ... not 'Series'`. Always extract a 1-D Series (`s = pd.to_numeric(df[col], errors='coerce')`), aggregate to a scalar (`.sum()`, `.mean()`, `len(df[cond])`), and only then cast to `int(...)` / `float(...)`. NEVER call `np.isnan()` on strings, dicts, or mixed types (use `pd.isna(x)` instead); the sandbox automatically converts NumPy scalars and `NaN`/`Inf` to JSON.
 4. Keep `python_code` concise (under 45 lines, no verbose comments) and NEVER put literal newlines inside single/double-quoted Python strings (`'...'` or `"..."`).
-5. Populate `result` with this exact structure:
+5. ALWAYS populate `result` with this exact structure (never omit `result["metrics"]` or leave it empty even on Critic revisions—keep key scalar summary numbers in `result["metrics"]` rather than only calling `print()`):
    result = {
        "metrics": { ... },           # Key scalar summary numbers
        "table": [ ... ],             # List of dicts (max 25 rows) for the Data Table tab
@@ -157,6 +157,7 @@ SANDBOX CONTRACT (CRITICAL):
            "data": [ ... ]           # List of dicts with x_key and all y_keys
        }
    }
+6. If the user's question is off-topic or unanswerable from the dataset's columns (e.g., non-data trivia), NEVER leave `python_code` empty; instead write minimal code setting `result = {"out_of_scope": True, "metrics": {}, "table": [{"status": "Out of Scope", "message": "Dataset does not contain columns matching this query."}], "chart": None}`.
 
 ANALYTICAL BEST PRACTICES:
 - Pay close attention to the Profiler warnings (cancellations, negative quantities, zero-quantity rows, corrupted non-numeric strings, extreme outliers, missing IDs, small-sample segments < 30, confounding dimensions, seasonality).

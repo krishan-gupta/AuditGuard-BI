@@ -107,7 +107,7 @@ def _measure_lines(pdf: FPDF, width: float, line_h: float, text: str) -> list[st
     """Measure exact wrapped lines using fpdf2 dry_run without advancing cursor."""
     if not text:
         return [""]
-    lines = pdf.multi_cell(width, line_h, text, dry_run=True, output="LINES")
+    lines = pdf.multi_cell(width, line_h, text, align="L", dry_run=True, output="LINES")
     return list(lines) if lines else [text]
 
 
@@ -136,8 +136,8 @@ def _ensure_space(pdf: AuditPDF, needed_h: float, bottom_margin: float = 18.0) -
 
 
 def _section_heading(pdf: AuditPDF, number: str, title: str) -> None:
-    pdf.ln(3)
-    _ensure_space(pdf, 24)
+    pdf.ln(2.0)
+    _ensure_space(pdf, 22)
     y = pdf.get_y()
 
     pdf.set_fill_color(*PALETTE["primary"])
@@ -148,7 +148,7 @@ def _section_heading(pdf: AuditPDF, number: str, title: str) -> None:
     pdf.cell(0, 8, _pdf_safe(f"{number}. {title}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_draw_color(*PALETTE["border"])
     pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-    pdf.ln(3)
+    pdf.ln(2.2)
 
 
 def _draw_bullet_row(
@@ -192,15 +192,21 @@ def _draw_accent_card(
     body_bold: bool = False,
 ) -> None:
     inner_w = usable_w - 9.0
-    title_h = 5.2 if title else 0.0
-    body_lh = 5.0
+    title_lh = 4.4
+    body_lh = 4.6
+
+    title_lines: list[str] = []
+    if title:
+        pdf.set_font("Helvetica", "B", title_size)
+        title_lines = _measure_lines(pdf, inner_w, title_lh, title)
+    title_h = (len(title_lines) * title_lh + 0.8) if title else 0.0
 
     pdf.set_font("Helvetica", "B" if body_bold else "", body_size)
     body_lines = _measure_lines(pdf, inner_w, body_lh, body) if body else []
     body_h = len(body_lines) * body_lh
-    card_h = 4.5 + title_h + body_h
+    card_h = 3.8 + title_h + body_h
 
-    _ensure_space(pdf, card_h + 3)
+    _ensure_space(pdf, card_h + 2)
     top_y = pdf.get_y()
 
     if bg_color is not None and border_color is not None:
@@ -217,27 +223,29 @@ def _draw_accent_card(
     pdf.set_fill_color(*bar_color)
     pdf.rect(pdf.l_margin, top_y, 2.3, card_h, style="F")
 
-    cur_y = top_y + 2.2
+    cur_y = top_y + 1.9
     if title:
         pdf.set_xy(pdf.l_margin + 5.0, cur_y)
         pdf.set_font("Helvetica", "B", title_size)
         pdf.set_text_color(*title_color)
-        pdf.cell(inner_w, title_h, title, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(inner_w, title_lh, title, align="L", new_x="LMARGIN", new_y="NEXT")
         cur_y += title_h
 
     if body:
         pdf.set_xy(pdf.l_margin + 5.0, cur_y)
         pdf.set_font("Helvetica", "B" if body_bold else "", body_size)
         pdf.set_text_color(*body_color)
-        pdf.multi_cell(inner_w, body_lh, body, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(inner_w, body_lh, body, align="L", new_x="LMARGIN", new_y="NEXT")
 
-    pdf.set_y(top_y + card_h + 2.2)
+    pdf.set_y(top_y + card_h + 1.6)
 
 
 def _status_colors(status_code: str, status_label: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
     low = (status_code + " " + status_label).lower()
     if "fail" in low or "error" in low:
         return PALETTE["danger"], PALETTE["danger_bg"]
+    if "out_of_scope" in low or "out of scope" in low:
+        return PALETTE["primary"], PALETTE["info_bg"]
     if "revised" in low or "caveat" in low:
         return PALETTE["warning"], PALETTE["warning_bg"]
     return PALETTE["success"], PALETTE["success_bg"]
@@ -639,8 +647,14 @@ def generate_audit_pdf(
 
     pdf.set_y(card_y + card_h + 4)
 
+    is_out_of_scope = status_code == "out_of_scope" or "out of scope" in status_label.lower()
+
     # --- Section 1: Verified Executive Answer ---
-    _section_heading(pdf, "1", "Verified Executive Answer")
+    _section_heading(
+        pdf,
+        "1",
+        "Query Scope Assessment" if is_out_of_scope else "Verified Executive Answer",
+    )
 
     headline = _pdf_safe(str(report.get("headline", "")).strip())
     if headline:
@@ -707,7 +721,20 @@ def generate_audit_pdf(
     # --- Section: Agent 1 - Dataset Health Warnings ---
     _section_heading(pdf, str(section_num), "Agent 1 - Dataset Health Warnings")
     section_num += 1
-    if warnings:
+    if is_out_of_scope and warnings:
+        pdf.set_font("Helvetica", "", 9.2)
+        pdf.set_text_color(*PALETTE["text_muted"])
+        pdf.multi_cell(
+            usable_w,
+            5.0,
+            _pdf_safe(
+                f"{len(warnings)} dataset health warning(s) were profiled for this file "
+                "(omitted in full because the query is outside the dataset's schema)."
+            ),
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
+    elif warnings:
         for w in warnings:
             sev = str(w.get("severity", "info")).lower()
             bar_col = (
@@ -755,6 +782,17 @@ def generate_audit_pdf(
                 body_size=9.0,
                 body_bold=True,
             )
+    elif is_out_of_scope:
+        _ensure_space(pdf, 12)
+        pdf.set_font("Helvetica", "", 9.3)
+        pdf.set_text_color(*PALETTE["text_muted"])
+        pdf.cell(
+            0,
+            6,
+            "No quantitative statistical audit executed (query is outside dataset schema/domain).",
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
     else:
         _ensure_space(pdf, 12)
         pdf.set_font("Helvetica", "B", 9.5)
@@ -771,7 +809,7 @@ def generate_audit_pdf(
         _draw_check_pills(pdf, [str(c) for c in checks_passed], usable_w)
 
     # --- Section: Key Metrics, Computed Table & Statistical Verification ---
-    if metrics or table_rows or stat_tests:
+    if not is_out_of_scope and (metrics or table_rows or stat_tests):
         _section_heading(pdf, str(section_num), "Key Metrics & Statistical Verification")
 
         if metrics:

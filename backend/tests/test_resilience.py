@@ -273,6 +273,37 @@ def test_pdf_unicode_sanitization_and_embedded_chart():
     assert fallback_pdf.startswith(b"%PDF-")
     assert b"/Subtype /Image" in fallback_pdf
 
+    # Out-of-scope queries stay compact without claiming 6-trap statistical verification
+    oos_pdf = generate_audit_pdf(
+        session_id="oos1",
+        query="is momos tasty or burger??",
+        profile={
+            "row_count": 1000,
+            "col_count": 8,
+            "warnings": [
+                {
+                    "severity": "critical",
+                    "title": "Cancellation & Return Rows Detected (19494 'C'-prefixed cancellation invoices & 22950 negative-quantity return rows)",
+                    "detail": "Separate negative returns.",
+                }
+            ]
+            * 7,
+        },
+        report={
+            "verification_status": "out_of_scope",
+            "status_label": "Out of Scope (No Data Match)",
+            "headline": "No food-item data available.",
+            "insight": ["Dataset contains retail transactions only."],
+            "recommended_action": "Upload food-related feedback data.",
+            "metrics": {},
+            "table": [{"status": "Out of Scope"}],
+            "audit_checks_passed": [],
+            "traps_caught": [],
+        },
+    )
+    assert oos_pdf.startswith(b"%PDF-")
+    assert b"/Count 1" in oos_pdf
+
 
 def test_analyze_baseline_endpoint_supports_mid_run_comparison(tmp_path: Path):
     from fastapi.testclient import TestClient
