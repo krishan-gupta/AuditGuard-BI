@@ -10,6 +10,7 @@ import multiprocessing
 import time
 import traceback
 from contextlib import redirect_stdout
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -249,9 +250,9 @@ def validate_code_ast(code: str) -> tuple[bool, str | None]:
 def _load_dataframe_robust(csv_path: str) -> pd.DataFrame:
     """Load CSV with UTF-8 / ISO-8859-1 fallback."""
     try:
-        return pd.read_csv(csv_path, encoding="utf-8")
+        return pd.read_csv(csv_path, encoding="utf-8", low_memory=False)
     except UnicodeDecodeError:
-        return pd.read_csv(csv_path, encoding="latin-1", encoding_errors="replace")
+        return pd.read_csv(csv_path, encoding="latin-1", encoding_errors="replace", low_memory=False)
 
 
 def _sandbox_worker(code: str, csv_path: str, result_queue: Any) -> None:
@@ -262,7 +263,7 @@ def _sandbox_worker(code: str, csv_path: str, result_queue: Any) -> None:
         result_dict: dict[str, Any] = {}
         exec_globals: dict[str, Any] = {
             "__builtins__": SAFE_BUILTINS,
-            "df": df.copy(deep=True),
+            "df": df,
             "pd": pd,
             "np": np,
             "scipy_stats": scipy_stats,
@@ -301,8 +302,18 @@ def _sandbox_worker(code: str, csv_path: str, result_queue: Any) -> None:
         )
     except Exception as exc:
         tb_str = traceback.format_exc()
+        sb_frames = [
+            frame
+            for frame in traceback.extract_tb(exc.__traceback__)
+            if frame.filename == "<sandbox>"
+        ]
+        if sb_frames:
+            ln = sb_frames[-1].lineno
+            code_lines = code.splitlines()
+            if ln is not None and 1 <= ln <= len(code_lines):
+                tb_str = f"Failing sandbox line {ln}: {code_lines[ln - 1].strip()}\n{tb_str}"
         if len(tb_str) > 3000:
-            tb_str = tb_str[-3000:]
+            tb_str = tb_str[:3000] + "\n...[truncated]"
         stdout_text = stdout_buffer.getvalue()[:2000]
         result_queue.put(
             {
@@ -333,6 +344,16 @@ def execute_in_sandbox(
             latency_ms=elapsed,
         )
 
+    effective_timeout = timeout
+    try:
+        csv_bytes = Path(csv_path).stat().st_size
+        if csv_bytes > 30 * 1024 * 1024:
+            effective_timeout = max(timeout, 45)
+        elif csv_bytes > 10 * 1024 * 1024:
+            effective_timeout = max(timeout, 30)
+    except OSError:
+        pass
+
     ctx = multiprocessing.get_context("spawn")
     result_queue = ctx.Queue()
     proc = ctx.Process(
@@ -341,7 +362,7 @@ def execute_in_sandbox(
         daemon=True,
     )
     proc.start()
-    proc.join(timeout=timeout)
+    proc.join(timeout=effective_timeout)
 
     if proc.is_alive():
         proc.terminate()
@@ -350,8 +371,8 @@ def execute_in_sandbox(
         return SandboxResult(
             success=False,
             error_type="TimeoutError",
-            error_message=f"Execution exceeded {timeout}-second limit.",
-            traceback=f"TimeoutError: Execution exceeded {timeout}-second limit.",
+            error_message=f"Execution exceeded {effective_timeout}-second limit.",
+            traceback=f"TimeoutError: Execution exceeded {effective_timeout}-second limit.",
             latency_ms=elapsed,
         )
 

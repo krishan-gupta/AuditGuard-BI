@@ -12,8 +12,13 @@ from typing import Any
 import pandas as pd
 
 from backend.agents.analyst import suggest_questions_for_dataset
-from backend.agents.profiler import compact_profile_for_prompt, profile_csv
+from backend.agents.profiler import (
+    compact_profile_for_prompt,
+    profile_csv,
+    profile_dataframe,
+)
 from backend.config import get_settings
+from backend.sandbox import sanitize_json
 from backend.schemas import DatasetProfile
 
 PRESET_CATALOG: list[dict[str, Any]] = [
@@ -103,28 +108,67 @@ class SessionData:
     suggested_queries: list[str] = field(default_factory=list)
 
 
+def _read_excel_fast(src_path: Path) -> pd.DataFrame:
+    """Read .xlsx/.xls via Rust calamine first, falling back to openpyxl/xlrd/multi-sheet."""
+    ext = src_path.suffix.lower()
+    engines = ["calamine", "xlrd"] if ext == ".xls" else ["calamine", "openpyxl"]
+    last_err: Exception | None = None
+
+    for engine in engines:
+        try:
+            fallback_df: pd.DataFrame | None = None
+            matching_dfs: list[pd.DataFrame] = []
+            primary_cols: list[str] | None = None
+            with pd.ExcelFile(src_path, engine=engine) as xl:
+                for sheet_name in xl.sheet_names:
+                    df = pd.read_excel(xl, sheet_name=sheet_name)
+                    if len(df.columns) > 0:
+                        if not df.empty:
+                            cols = [str(c) for c in df.columns]
+                            if primary_cols is None:
+                                primary_cols = cols
+                                matching_dfs.append(df)
+                            elif cols == primary_cols:
+                                matching_dfs.append(df)
+                        elif fallback_df is None:
+                            fallback_df = df
+            if matching_dfs:
+                return (
+                    pd.concat(matching_dfs, ignore_index=True)
+                    if len(matching_dfs) > 1
+                    else matching_dfs[0]
+                )
+            if fallback_df is not None:
+                return fallback_df
+            raise ValueError("Uploaded Excel sheet is empty.")
+        except ValueError:
+            raise
+        except Exception as exc:
+            last_err = exc
+
+    # Some BI exports save CSV/TSV text with a .xls extension
+    try:
+        df_csv = pd.read_csv(src_path, sep=None, engine="python")
+        if len(df_csv.columns) > 0:
+            return df_csv
+    except Exception:
+        pass
+
+    raise ValueError(f"Unable to parse Excel file: {last_err}")
+
+
 class SessionStore:
     def __init__(self) -> None:
         self._sessions: dict[str, SessionData] = {}
 
-    def create_from_upload(self, filename: str, content: bytes) -> SessionData:
-        settings = get_settings()
-        settings.sessions_dir.mkdir(parents=True, exist_ok=True)
-        session_id = uuid.uuid4().hex[:12]
-        safe_name = Path(filename).name or "dataset.csv"
-        ext = Path(safe_name).suffix.lower()
-
-        if ext in {".xlsx", ".xls"}:
-            df = pd.read_excel(io.BytesIO(content))
-            if df.empty and len(df.columns) == 0:
-                raise ValueError("Uploaded Excel sheet is empty.")
-            dest = settings.sessions_dir / f"{session_id}_{Path(safe_name).stem}.csv"
-            df.to_csv(dest, index=False, encoding="utf-8")
-        else:
-            dest = settings.sessions_dir / f"{session_id}_{safe_name}"
-            dest.write_bytes(content)
-
-        profile, preview_rows = profile_csv(dest)
+    def _build_session(
+        self,
+        session_id: str,
+        safe_name: str,
+        dest_csv: Path,
+        profile: DatasetProfile,
+        preview_rows: list[dict[str, Any]],
+    ) -> SessionData:
         profile_summary = compact_profile_for_prompt(profile)
         suggested_queries = suggest_questions_for_dataset(
             profile=profile,
@@ -134,13 +178,47 @@ class SessionStore:
         sess = SessionData(
             session_id=session_id,
             filename=safe_name,
-            csv_path=str(dest),
+            csv_path=str(dest_csv),
             profile=profile,
             preview_rows=preview_rows,
             suggested_queries=suggested_queries,
         )
         self._sessions[session_id] = sess
         return sess
+
+    def create_from_file(self, filename: str, src_path: Path) -> SessionData:
+        settings = get_settings()
+        settings.sessions_dir.mkdir(parents=True, exist_ok=True)
+        session_id = uuid.uuid4().hex[:12]
+        safe_name = Path(filename).name or "dataset.csv"
+        ext = Path(safe_name).suffix.lower()
+
+        if ext in {".xlsx", ".xls"}:
+            df = _read_excel_fast(src_path)
+            if df.empty and len(df.columns) == 0:
+                raise ValueError("Uploaded Excel sheet is empty.")
+            dest = settings.sessions_dir / f"{session_id}_{Path(safe_name).stem}.csv"
+            df.to_csv(dest, index=False, encoding="utf-8")
+            profile = profile_dataframe(df, encoding_used="utf-8")
+            preview_rows = sanitize_json(df.head(15).to_dict(orient="records"))
+            return self._build_session(session_id, safe_name, dest, profile, preview_rows)
+
+        dest = settings.sessions_dir / f"{session_id}_{safe_name}"
+        shutil.move(str(src_path), str(dest))
+        profile, preview_rows = profile_csv(dest)
+        return self._build_session(session_id, safe_name, dest, profile, preview_rows)
+
+    def create_from_upload(self, filename: str, content: bytes) -> SessionData:
+        settings = get_settings()
+        settings.sessions_dir.mkdir(parents=True, exist_ok=True)
+        session_id = uuid.uuid4().hex[:12]
+        safe_name = Path(filename).name or "dataset.csv"
+        tmp_path = settings.sessions_dir / f"_tmp_{session_id}_{safe_name}"
+        try:
+            tmp_path.write_bytes(content)
+            return self.create_from_file(safe_name, tmp_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
     def create_from_preset(self, preset_id: str) -> SessionData:
         settings = get_settings()

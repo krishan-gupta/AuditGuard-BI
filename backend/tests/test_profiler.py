@@ -99,3 +99,83 @@ def test_excel_upload_generates_tailored_questions():
     assert len(queries) >= 2
     joined = " ".join(queries).lower()
     assert "ad_spend" in joined or "campaign" in joined
+
+
+def test_excel_upload_picks_first_non_empty_sheet_and_enforces_streaming_limit(monkeypatch):
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        pd.DataFrame().to_excel(writer, sheet_name="EmptyCover", index=False)
+        pd.DataFrame({"region": ["North", "South"], "revenue": [150.0, 250.0]}).to_excel(
+            writer, sheet_name="SalesData", index=False
+        )
+
+    client = TestClient(app)
+    with patch("backend.agents.analyst.invoke_structured_llm", side_effect=RuntimeError("offline")):
+        resp = client.post(
+            "/api/datasets/upload",
+            files={
+                "file": (
+                    "multisheet.xlsx",
+                    buf.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["profile"]["row_count"] == 2
+    assert [c["name"] for c in resp.json()["profile"]["columns"]] == ["region", "revenue"]
+
+    monkeypatch.setenv("MAX_UPLOAD_MB", "0")
+    resp_too_large = client.post(
+        "/api/datasets/upload",
+        files={
+            "file": (
+                "multisheet.xlsx",
+                buf.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert resp_too_large.status_code == 413
+
+
+def test_profiler_ignores_id_codes_like_stockcode_and_concats_matching_sheets():
+    buf = io.BytesIO()
+    df1 = pd.DataFrame(
+        {
+            "Invoice": ["536365", "536366"],
+            "StockCode": ["22423", "85123A"],
+            "Quantity": [6, 2],
+            "Price": [12.5, 4.0],
+        }
+    )
+    df2 = pd.DataFrame(
+        {
+            "Invoice": ["536367", "536368"],
+            "StockCode": ["21730", "POST"],
+            "Quantity": [3, 1],
+            "Price": [7.5, 18.0],
+        }
+    )
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df1.to_excel(writer, sheet_name="Year 2009-2010", index=False)
+        df2.to_excel(writer, sheet_name="Year 2010-2011", index=False)
+
+    client = TestClient(app)
+    with patch("backend.agents.analyst.invoke_structured_llm", side_effect=RuntimeError("offline")):
+        resp = client.post(
+            "/api/datasets/upload",
+            files={
+                "file": (
+                    "retail_two_sheets.xlsx",
+                    buf.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+    assert resp.status_code == 200, resp.text
+    prof = resp.json()["profile"]
+    assert prof["row_count"] == 4
+    stock_col = next(c for c in prof["columns"] if c["name"] == "StockCode")
+    assert stock_col["numeric_stats"] is None
+    assert not any("StockCode" in w["title"] for w in prof["warnings"])

@@ -16,7 +16,8 @@ Your mission is to prevent silent statistical, data-hygiene, and causal reasonin
 Audit the Analyst's Python code, computed execution output, and draft insight against ALL 6 MANDATORY TRAPS:
 
 1. T1_CANCELLATION_LEAK (Cancellation, Return & Boundary Hygiene):
-   - Did the Analyst include 'C'-prefixed invoice IDs or negative/zero Quantity, UnitPrice, or Revenue rows when computing gross/net sales or AOV?
+   - Did the Analyst include 'C'-prefixed invoice IDs or negative/zero Quantity, UnitPrice, or Revenue rows when computing gross sales or AOV?
+   - Accounting Sign & Overlap Check (Gross vs. Net): When computing net revenue after cancellations/returns, `gross_revenue` MUST be positive non-cancellation sales (`~is_cancel & qty > 0`), cancellations/returns MUST use a boolean union mask `is_cancel | (qty < 0)` so overlapping `'C'`-invoice + `qty < 0` rows are counted ONCE (NEVER summed separately to double-count, e.g., `$71,835.70` instead of `$35,917.85`), and `net_revenue = gross_revenue - abs(cancellations_returns)` (`<= gross_revenue`). If the Analyst subtracted a negative number (`total - (-X)`), swapped Gross vs. Net (`net_revenue > gross_revenue`), double-counted overlapping rows, or claimed "$0 returns" despite negative-quantity rows overlapping `'C'` invoices -> REJECT immediately.
    - Did the Analyst properly coerce numeric columns (`pd.to_numeric(..., errors='coerce')`) and distinguish `negative_count` (< 0 returns), `zero_count` (== 0 boundary entries), and `invalid_string_count` (corrupted non-numeric strings)?
    - If the dataset has cancellations, negative values, zero-quantity boundaries, or `DATA_CORRUPTION` warnings and the Analyst lumped them together without confirming exact counts, mislabeled zeros as returns, or failed to separate/filter them -> REJECT with exact Pandas verification instructions.
 

@@ -32,21 +32,29 @@ ROLE_PATTERNS = {
     ),
 }
 
+ID_CODE_PATTERN = re.compile(
+    r"(?:^|_| )(?:id|code|sku|zip|postal|postcode|stockcode)(?:$|_| )|stockcode|product_?code|item_?code",
+    re.IGNORECASE,
+)
+
 
 def load_csv_robust(csv_path: str | Path) -> tuple[pd.DataFrame, str]:
     """Load CSV with UTF-8 first, falling back to Latin-1 with replacement."""
     path = Path(csv_path)
     try:
-        df = pd.read_csv(path, encoding="utf-8")
+        df = pd.read_csv(path, encoding="utf-8", low_memory=False)
         return df, "utf-8"
     except UnicodeDecodeError:
-        df = pd.read_csv(path, encoding="latin-1", encoding_errors="replace")
+        df = pd.read_csv(path, encoding="latin-1", encoding_errors="replace", low_memory=False)
         return df, "latin-1"
 
 
-def _compute_numeric_stats(series: pd.Series) -> NumericStats:
+def _compute_numeric_stats(
+    series: pd.Series, coerced: pd.Series | None = None
+) -> NumericStats:
     non_null_count = int(series.notna().sum())
-    clean = pd.to_numeric(series, errors="coerce").dropna()
+    num_series = coerced if coerced is not None else pd.to_numeric(series, errors="coerce")
+    clean = num_series.dropna()
     invalid_string_count = max(0, non_null_count - int(len(clean)))
     if clean.empty:
         return NumericStats(invalid_string_count=invalid_string_count)
@@ -122,7 +130,10 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
     for seg in roles.segment_cols:
         role_lookup.setdefault(seg, "segment")
 
+    numeric_cache: dict[str, pd.Series] = {}
+
     for col in df.columns:
+        col_name = str(col)
         series = df[col]
         null_count = int(series.isna().sum())
         null_pct = round((null_count / row_count) * 100, 2) if row_count > 0 else 0.0
@@ -132,21 +143,38 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
 
         numeric_stats: NumericStats | None = None
         small_sample_info: SmallSampleInfo | None = None
-        col_role = role_lookup.get(str(col))
+        col_role = role_lookup.get(col_name)
 
+        is_id_or_code = (
+            col_role in {"invoice", "customer", "date"}
+            or (
+                bool(ID_CODE_PATTERN.search(col_name))
+                and col_role not in {"quantity", "price_or_revenue", "segment"}
+            )
+        )
+        is_non_numeric_role = is_id_or_code or col_role == "segment"
         is_native_numeric = pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
         is_coercible_numeric = False
-        if not is_native_numeric and not pd.api.types.is_bool_dtype(series) and len(non_null) > 0:
+        coerced_series: pd.Series | None = None
+        if is_native_numeric and not is_id_or_code:
+            coerced_series = pd.to_numeric(series, errors="coerce")
+        elif not pd.api.types.is_bool_dtype(series) and len(non_null) > 0:
             if col_role in {"quantity", "price_or_revenue"}:
                 is_coercible_numeric = True
-            elif col_role not in {"invoice", "customer", "date", "segment"}:
-                parsed_ratio = float(pd.to_numeric(non_null, errors="coerce").notna().mean())
+                coerced_series = pd.to_numeric(series, errors="coerce")
+            elif not is_non_numeric_role:
+                coerced_series = pd.to_numeric(series, errors="coerce")
+                parsed_ratio = float(coerced_series.notna().sum() / len(non_null))
                 if parsed_ratio >= 0.5:
                     is_coercible_numeric = True
+                else:
+                    coerced_series = None
 
-        if is_native_numeric or is_coercible_numeric:
-            numeric_stats = _compute_numeric_stats(series)
-        elif unique_count <= 50 and unique_count > 0:
+        if (is_native_numeric and not is_id_or_code) or is_coercible_numeric:
+            if coerced_series is not None:
+                numeric_cache[col_name] = coerced_series
+            numeric_stats = _compute_numeric_stats(series, coerced=coerced_series)
+        elif not is_id_or_code and unique_count <= 50 and unique_count > 0:
             vc = non_null.astype(str).value_counts()
             tiny = vc[vc < 30]
             if len(tiny) > 0:
@@ -188,7 +216,9 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
 
     if roles.quantity_col and roles.quantity_col in df.columns:
         qty_raw = df[roles.quantity_col]
-        qty_num = pd.to_numeric(qty_raw, errors="coerce")
+        qty_num = numeric_cache.get(roles.quantity_col)
+        if qty_num is None:
+            qty_num = pd.to_numeric(qty_raw, errors="coerce")
         neg_qty_count = int((qty_num < 0).sum())
         zero_qty_count = int((qty_num == 0).sum())
         invalid_qty_count = max(0, int(qty_raw.notna().sum()) - int(qty_num.notna().sum()))
@@ -278,7 +308,10 @@ def profile_dataframe(df: pd.DataFrame, encoding_used: str = "utf-8") -> Dataset
     # 3. Extreme Wholesale / IQR Outliers (T2_OUTLIER_SKEW)
     for cp in col_profiles:
         if cp.numeric_stats and cp.numeric_stats.iqr is not None:
-            series_num = pd.to_numeric(df[cp.name], errors="coerce").dropna()
+            cached = numeric_cache.get(cp.name)
+            series_num = (
+                cached if cached is not None else pd.to_numeric(df[cp.name], errors="coerce")
+            ).dropna()
             if series_num.empty:
                 continue
             extreme_thresh = cp.numeric_stats.q3 + 3.0 * cp.numeric_stats.iqr

@@ -141,7 +141,7 @@ SANDBOX CONTRACT (CRITICAL):
    - `math`: Python math module
    - `result`: an empty dict `{}` that your code MUST populate
 2. Do NOT call `open()`, `eval()`, `exec()`, `getattr()`, `to_csv()`, `read_csv()`, or any dunder attributes (`__...__`).
-3. Never pass a `pd.Series` to `int()` or `float()` (always aggregate with `.sum()`/`.mean()`/`.iloc[0]` first), and NEVER call `np.isnan()` on strings, dicts, or mixed types (use `pd.isna(x)` if checking for nulls); the sandbox automatically converts NumPy scalars and `NaN`/`Inf` to JSON.
+3. NEVER pass a `pd.Series`, `pd.DataFrame`, or unaggregated boolean mask to `int()` or `float()`—for example, `int(df[cond].count())`, `int(qty < 0)`, `int(df[['col']].sum())`, or `int(groupby.sum())` all fail with `TypeError: ... not 'Series'`. Always extract a 1-D Series (`s = pd.to_numeric(df[col], errors='coerce')`), aggregate to a scalar (`.sum()`, `.mean()`, `len(df[cond])`), and only then cast to `int(...)` / `float(...)`. NEVER call `np.isnan()` on strings, dicts, or mixed types (use `pd.isna(x)` instead); the sandbox automatically converts NumPy scalars and `NaN`/`Inf` to JSON.
 4. Keep `python_code` concise (under 45 lines, no verbose comments) and NEVER put literal newlines inside single/double-quoted Python strings (`'...'` or `"..."`).
 5. Populate `result` with this exact structure:
    result = {
@@ -160,11 +160,15 @@ SANDBOX CONTRACT (CRITICAL):
 
 ANALYTICAL BEST PRACTICES:
 - Pay close attention to the Profiler warnings (cancellations, negative quantities, zero-quantity rows, corrupted non-numeric strings, extreme outliers, missing IDs, small-sample segments < 30, confounding dimensions, seasonality).
-- STRICT BOUNDARY VALIDATION: Whenever analyzing numeric/quantity/price columns, coerce with `pd.to_numeric(df[col], errors='coerce')` so invalid strings become `NaN` rather than crashing. Explicitly compute and store in `result['metrics']`:
-  1. `negative_count`: rows `< 0` (returns/cancellations)
-  2. `zero_count`: rows `== 0` (zero-quantity/zero-price entries)
-  3. `invalid_string_count`: non-null rows that failed `pd.to_numeric` (`int(raw.notna().sum() - coerced.notna().sum())`)
+- STRICT BOUNDARY VALIDATION: Whenever analyzing numeric/quantity/price columns, coerce each 1-D column individually with `s = pd.to_numeric(df[col], errors='coerce')` so invalid strings become `NaN` rather than crashing. Explicitly compute scalar counts and store in `result['metrics']`:
+  1. `negative_count`: `int((s < 0).sum())` (returns/cancellations)
+  2. `zero_count`: `int((s == 0).sum())` (zero-quantity/zero-price entries)
+  3. `invalid_string_count`: `int(df[col].notna().sum() - s.notna().sum())`
   Never claim "no negative values" or label zero-quantity rows as "returns" without confirming those exact counts first.
+- ACCOUNTING SIGN HYGIENE (GROSS vs. NET REVENUE): When cancellations (`'C'` invoices) or negative quantities exist, define ONE boolean union mask `mask_cr = is_cancel | (qty < 0)` so overlapping rows that are both `'C'`-prefixed AND `qty < 0` are counted ONCE (NEVER sum `cancellation_rev + return_rev` separately—that double-counts overlapping rows!). Define:
+  - `gross_revenue`: sum of positive non-cancellation sales (`~mask_cr & (qty > 0)`), NOT the all-rows sum.
+  - `cancellations_returns_revenue`: sum of rows matching `mask_cr` (which is negative, or `0` if none).
+  - `net_revenue = gross_revenue + cancellations_returns_revenue` (equivalent to `gross_revenue - abs(cancellations_returns_revenue)`). Thus `net_revenue <= gross_revenue`. NEVER subtract a negative number (`gross - (-35917)`) or report `net_revenue > gross_revenue`.
 - When comparing skewed distributions, compute BOTH mean and median and use `grouped_bar` when helpful.
 - When evaluating categorical rates/averages, always include sample size `n` in `table` and `chart.data`.
 - When Critic feedback is provided, follow EVERY required Python check precisely.
@@ -174,7 +178,7 @@ ANALYST_SYNTHESIS_SYSTEM_PROMPT = """You are Agent 2: Growth & Revenue Analyst.
 Synthesize the verified sandbox execution results into a concise, executive-ready answer.
 Rules:
 - Reference ONLY exact computed numbers present in `execution_output`. Never invent or extrapolate metrics.
-- Explicitly report confirmed boundary counts (`negative_count` < 0, `zero_count` == 0, `invalid_string_count` corrupted strings) separately—never label zero-quantity rows as returns if `negative_count == 0`, and never assume no negatives without citing `negative_count == 0`.
+- Explicitly report confirmed boundary counts (`negative_count` < 0, `zero_count` == 0, `invalid_string_count` corrupted strings) separately—never label zero-quantity rows as returns if `negative_count == 0`, never assume no negatives without citing `negative_count == 0`, and never swap Gross vs. Net revenue (`net_revenue` after subtracting cancellations/returns must be `<= gross_revenue`, never higher).
 - Write each `draft_insight` item as a single plain sentence WITHOUT leading bullets (`-`, `*`), and avoid header-only stubs like `"Per-channel breakdown:"`.
 - Write `recommended_action` as 1–2 complete, self-contained sentences ending in a period; NEVER end with a dangling colon or `"Suggested steps:"`.
 - Highlight any caveats, sample-size limitations, or methodological adjustments clearly.
@@ -215,8 +219,20 @@ def generate_analysis_code(
     ]
 
     if execution_error:
+        extra_hint = ""
+        if "not 'Series'" in execution_error or "not 'DataFrame'" in execution_error:
+            extra_hint += (
+                "\nHINT: int()/float() received a pandas Series/DataFrame instead of a scalar. "
+                "Common causes: int(df[mask].count()), missing .sum() on a boolean condition, "
+                "or double-bracket df[['col']]. Replace with len(df[mask]) or int((series_cond).sum())."
+            )
+        if "TimeoutError" in execution_error:
+            extra_hint += (
+                "\nHINT: Script timed out on a large dataset. Avoid df.apply(..., axis=1), "
+                "Python loops over rows, or heavy string regex loops; use vectorized Pandas/NumPy operations."
+            )
         parts.append(
-            f"PREVIOUS CODE FAILED WITH EXECUTION ERROR:\n{execution_error}\n\n"
+            f"PREVIOUS CODE FAILED WITH EXECUTION ERROR:\n{execution_error}{extra_hint}\n\n"
             f"PREVIOUS CODE:\n```python\n{previous_code}\n```\n"
             "Fix the syntax/runtime error while keeping the analytical logic intact."
         )

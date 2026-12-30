@@ -457,12 +457,36 @@ def finalize_node(state: AgentState) -> dict[str, Any]:
         status_label = "Completed with Caveats"
 
     exec_out = state.get("execution_output", {}) or {}
+    if status == "failed":
+        raw_err = (state.get("execution_error") or "Sandbox execution failed.").strip()
+        err_lines = [ln.strip() for ln in raw_err.splitlines() if ln.strip()]
+        first_line = err_lines[0] if err_lines else "Execution failed"
+        failing_line = next(
+            (ln for ln in err_lines if ln.startswith("Failing sandbox line")),
+            "",
+        )
+        attempts = max(1, int(state.get("exec_retry_count", 0) or 0))
+        headline = f"Sandbox execution failed after {attempts} attempt(s): {first_line}"
+        insight = [f"Error: {first_line}"]
+        if failing_line:
+            insight.append(failing_line)
+        insight.append(
+            "Guardrail refused to publish unverified numbers because sandbox code execution failed."
+        )
+        recommended_action = (
+            "Click Run Audit to retry, or expand the Live Agent Trace on the right to inspect the sandbox traceback."
+        )
+    else:
+        headline = state.get("draft_headline") or "Analysis completed"
+        insight = state.get("draft_insight", [])
+        recommended_action = state.get("draft_action", "")
+
     final_report = {
         "verification_status": status,
         "status_label": status_label,
-        "headline": state.get("draft_headline") or state.get("execution_error", "Analysis failed"),
-        "insight": state.get("draft_insight", []),
-        "recommended_action": state.get("draft_action", ""),
+        "headline": headline,
+        "insight": insight,
+        "recommended_action": recommended_action,
         "caveats": state.get("draft_caveats", []),
         "metrics": exec_out.get("metrics", {}),
         "table": exec_out.get("table", []),

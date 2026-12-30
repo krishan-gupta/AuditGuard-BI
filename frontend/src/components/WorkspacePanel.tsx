@@ -236,10 +236,24 @@ export function WorkspacePanel({
               statisticalTests={finalReport.statistical_tests || []}
             />
 
-            {/* Verified Insight Card */}
-            <div className="bg-[#111114] border border-zinc-800 rounded-xl p-4 space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                Verified Executive Insight
+            {/* Verified Insight / Execution Diagnostics Card */}
+            <div
+              className={`bg-[#111114] rounded-xl p-4 space-y-3 border ${
+                finalReport.verification_status === 'failed'
+                  ? 'border-rose-500/30'
+                  : 'border-zinc-800'
+              }`}
+            >
+              <div
+                className={`text-[11px] font-semibold uppercase tracking-wider ${
+                  finalReport.verification_status === 'failed'
+                    ? 'text-rose-400'
+                    : 'text-emerald-400'
+                }`}
+              >
+                {finalReport.verification_status === 'failed'
+                  ? 'Execution Diagnostics (No Unverified Data Published)'
+                  : 'Verified Executive Insight'}
               </div>
               <h2 className="text-sm font-semibold text-zinc-100">
                 <FormattedText text={finalReport.headline} />
@@ -257,8 +271,22 @@ export function WorkspacePanel({
                 </ul>
               )}
               {finalReport.recommended_action && (
-                <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-200">
-                  <span className="font-semibold text-emerald-300">Recommended Action: </span>
+                <div
+                  className={`p-3 rounded-lg border text-xs ${
+                    finalReport.verification_status === 'failed'
+                      ? 'bg-rose-500/10 border-rose-500/25 text-rose-200'
+                      : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-200'
+                  }`}
+                >
+                  <span
+                    className={`font-semibold ${
+                      finalReport.verification_status === 'failed'
+                        ? 'text-rose-300'
+                        : 'text-emerald-300'
+                    }`}
+                  >
+                    Recommended Action:{' '}
+                  </span>
                   <FormattedText text={finalReport.recommended_action} />
                 </div>
               )}

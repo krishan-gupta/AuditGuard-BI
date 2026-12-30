@@ -24,13 +24,22 @@ export async function fetchPresets(): Promise<PresetInfo[]> {
 export async function uploadDataset(file: File): Promise<DatasetSessionResponse> {
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch(`${API_BASE}/datasets/upload`, {
-    method: 'POST',
-    body: form,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/datasets/upload`, {
+      method: 'POST',
+      body: form,
+    });
+  } catch {
+    throw new Error(
+      'Upload connection interrupted or timed out. Ensure the backend is running and file is under 50MB.',
+    );
+  }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
-    throw new Error(err.detail || 'Upload failed');
+    const err = await res
+      .json()
+      .catch(() => ({ detail: `Upload failed (HTTP ${res.status})` }));
+    throw new Error(err.detail || `Upload failed (HTTP ${res.status})`);
   }
   return res.json();
 }

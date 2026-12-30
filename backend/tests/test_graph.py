@@ -174,3 +174,7 @@ def test_graph_max_exec_retries_terminates(tiny_csv: Path):
 
     assert final_state["verification_status"] == "failed"
     assert final_state["exec_retry_count"] == 2
+    report = final_state["final_report"]
+    assert "Traceback (most recent call last):" not in report["headline"]
+    assert "ZeroDivisionError" in report["headline"]
+    assert any("Failing sandbox line 1: x = 1 / 0" in line for line in report["insight"])

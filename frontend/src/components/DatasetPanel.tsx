@@ -105,24 +105,32 @@ export function DatasetPanel({
           <span>Dataset &amp; Profiler</span>
         </div>
 
-        {/* Drag-and-drop CSV upload */}
+        {/* Drag-and-drop CSV / Excel upload */}
         <label
           onDragOver={(e) => {
             e.preventDefault();
-            setDragging(true);
+            if (!loadingDataset) setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
-          onDrop={handleDrop}
-          className={`flex flex-col items-center justify-center p-3.5 rounded-xl border border-dashed transition-colors cursor-pointer ${
-            dragging
-              ? 'border-cyan-400 bg-cyan-500/10'
-              : 'border-zinc-700 bg-zinc-900/50 hover:border-zinc-600'
+          onDrop={(e) => {
+            if (loadingDataset) {
+              e.preventDefault();
+              return;
+            }
+            handleDrop(e);
+          }}
+          className={`flex flex-col items-center justify-center p-3.5 rounded-xl border border-dashed transition-colors ${
+            loadingDataset
+              ? 'border-cyan-500/40 bg-cyan-500/5 opacity-80 cursor-wait'
+              : dragging
+                ? 'border-cyan-400 bg-cyan-500/10 cursor-pointer'
+                : 'border-zinc-700 bg-zinc-900/50 hover:border-zinc-600 cursor-pointer'
           }`}
         >
           <Upload className="w-4 h-4 text-zinc-400 mb-1.5" />
           <span className="text-xs font-medium text-zinc-200 text-center">
             {loadingDataset
-              ? 'Profiling & generating questions...'
+              ? 'Uploading, parsing & profiling dataset...'
               : 'Drop CSV or Excel (.xlsx) to upload'}
           </span>
           <span className="text-[10px] text-zinc-500 mt-0.5">
@@ -131,6 +139,7 @@ export function DatasetPanel({
           <input
             type="file"
             accept=".csv,.xlsx,.xls"
+            disabled={loadingDataset}
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from pathlib import Path
 from typing import Any, AsyncGenerator
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -60,6 +61,7 @@ async def health() -> dict[str, Any]:
         "critic_model": cfg.critic_model,
         "baseline_model": cfg.baseline_model,
         "api_key_configured": bool(cfg.llm_api_key),
+        "max_upload_mb": cfg.max_upload_mb,
     }
 
 
@@ -88,22 +90,38 @@ async def upload_dataset(file: UploadFile = File(...)) -> dict[str, Any]:
             detail="Only .csv, .xlsx, and .xls files are supported.",
         )
 
-    content = await file.read()
+    cfg.sessions_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = Path(file.filename or "dataset.csv").name or "dataset.csv"
+    tmp_path = cfg.sessions_dir / f"_upload_{uuid.uuid4().hex[:12]}_{safe_name}"
     max_bytes = cfg.max_upload_mb * 1024 * 1024
-    if len(content) > max_bytes:
-        raise HTTPException(
-            status_code=413,
-            detail=f"File exceeds {cfg.max_upload_mb}MB upload limit.",
-        )
-    if len(content) == 0:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    total_bytes = 0
 
     try:
+        with tmp_path.open("wb") as out_fh:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds {cfg.max_upload_mb}MB upload limit.",
+                    )
+                out_fh.write(chunk)
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
         sess = await asyncio.to_thread(
-            session_store.create_from_upload, file.filename or "dataset.csv", content
+            session_store.create_from_file, safe_name, tmp_path
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to parse dataset: {exc}") from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
     return {
         "session_id": sess.session_id,

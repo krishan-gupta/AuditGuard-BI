@@ -63,10 +63,26 @@ export function BaselineCompare({
         </div>
 
         {/* Guardrail */}
-        <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-emerald-500/30 space-y-2.5">
+        <div
+          className={`p-3.5 rounded-xl bg-zinc-900/70 space-y-2.5 border ${
+            guardrail.verification_status === 'failed'
+              ? 'border-amber-500/35'
+              : 'border-emerald-500/30'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-              <ShieldCheck className="w-3.5 h-3.5" />
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                guardrail.verification_status === 'failed'
+                  ? 'text-amber-300'
+                  : 'text-emerald-300'
+              }`}
+            >
+              {guardrail.verification_status === 'failed' ? (
+                <AlertCircle className="w-3.5 h-3.5" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5" />
+              )}
               Autonomous BI Guardrail ({guardrail.status_label})
             </span>
           </div>
