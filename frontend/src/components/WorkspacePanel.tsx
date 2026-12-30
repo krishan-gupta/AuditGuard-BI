@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Loader2,
   Play,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   Square,
@@ -26,6 +27,8 @@ interface WorkspacePanelProps {
   running: boolean;
   onRun: (customQuery?: string) => void;
   onStop: () => void;
+  onRefreshSuggestions: () => void;
+  refreshingSuggestions: boolean;
   finalReport: FinalReport | null;
   initialSnapshot: InitialSnapshot | null;
   baselineResult: BaselineResult | null;
@@ -102,6 +105,8 @@ export function WorkspacePanel({
   running,
   onRun,
   onStop,
+  onRefreshSuggestions,
+  refreshingSuggestions,
   finalReport,
   initialSnapshot,
   baselineResult,
@@ -190,6 +195,16 @@ export function WorkspacePanel({
                 {sq}
               </button>
             ))}
+            <button
+              type="button"
+              disabled={running || refreshingSuggestions}
+              onClick={onRefreshSuggestions}
+              title="Generate fresh suggested questions"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-[11px] font-medium text-cyan-300 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshingSuggestions ? 'animate-spin' : ''}`} />
+              <span>{refreshingSuggestions ? 'Refreshing...' : 'More ideas'}</span>
+            </button>
           </div>
         )}
       </div>

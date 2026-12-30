@@ -10,6 +10,7 @@ import {
   fetchHealth,
   fetchPresets,
   loadPresetDataset,
+  refreshSuggestedQuestions,
   runBaselineComparison,
   stopAnalysis,
   streamAnalysis,
@@ -42,6 +43,7 @@ export function App() {
   const [initialSnapshot, setInitialSnapshot] = useState<InitialSnapshot | null>(null);
   const [baselineResult, setBaselineResult] = useState<BaselineResult | null>(null);
   const [baselineLoading, setBaselineLoading] = useState(false);
+  const [refreshingSuggestions, setRefreshingSuggestions] = useState(false);
   const [totalLatencyMs, setTotalLatencyMs] = useState(0);
   const [totalTokens, setTotalTokens] = useState({ prompt: 0, completion: 0 });
 
@@ -266,6 +268,28 @@ export function App() {
     ]);
   };
 
+  const handleRefreshSuggestions = async () => {
+    if (!session || refreshingSuggestions) return;
+    setRefreshingSuggestions(true);
+    try {
+      const next = await refreshSuggestedQuestions(
+        session.session_id,
+        session.suggested_queries,
+      );
+      if (next.length > 0) {
+        setSession((prev) =>
+          prev && prev.session_id === session.session_id
+            ? { ...prev, suggested_queries: next }
+            : prev,
+        );
+      }
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setRefreshingSuggestions(false);
+    }
+  };
+
   const handleExportMd = async () => {
     if (!session || !finalReport) return;
     try {
@@ -324,6 +348,8 @@ export function App() {
           running={running}
           onRun={handleRun}
           onStop={handleStop}
+          onRefreshSuggestions={handleRefreshSuggestions}
+          refreshingSuggestions={refreshingSuggestions}
           finalReport={finalReport}
           initialSnapshot={initialSnapshot}
           baselineResult={baselineResult}

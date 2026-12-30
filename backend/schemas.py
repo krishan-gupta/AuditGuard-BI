@@ -135,5 +135,9 @@ class ExportMarkdownRequest(BaseModel):
 
 class SuggestedQuestionsResponse(BaseModel):
     questions: list[str] = Field(
-        description="3-4 concise, specific business intelligence & data-audit questions tailored to this dataset's columns and warnings"
+        description="4 diverse, specific business intelligence & data-audit questions tailored to this dataset's columns and warnings"
     )
+
+
+class SuggestQuestionsRequest(BaseModel):
+    exclude_questions: list[str] = Field(default_factory=list)

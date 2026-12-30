@@ -333,8 +333,11 @@ def synthesize_insight(
     return res
 
 
-def _fallback_suggested_questions(profile: DatasetProfile) -> list[str]:
-    """Deterministic schema-aware fallback questions when LLM is unavailable."""
+def _fallback_suggested_questions(
+    profile: DatasetProfile,
+    exclude_questions: list[str] | None = None,
+) -> list[str]:
+    """Deterministic schema-aware fallback questions covering diverse analytical angles."""
     roles = profile.domain_roles
     num_cols = [c.name for c in profile.columns if c.numeric_stats is not None]
     cat_cols = [
@@ -344,57 +347,76 @@ def _fallback_suggested_questions(profile: DatasetProfile) -> list[str]:
     ]
 
     metric = roles.price_or_revenue_col or (num_cols[0] if num_cols else "key metrics")
+    qty_col = roles.quantity_col
     segment = (
         roles.segment_cols[0]
         if roles.segment_cols
         else (cat_cols[0] if cat_cols else None)
     )
+    second_segment = (
+        roles.segment_cols[1]
+        if len(roles.segment_cols) >= 2
+        else (cat_cols[1] if len(cat_cols) >= 2 else None)
+    )
 
-    questions: list[str] = []
+    candidates: list[str] = []
     if segment:
-        questions.append(
-            f"Which {segment} has the highest average {metric}, and do extreme outliers skew the mean vs. median?"
+        candidates.append(
+            f"Which {segment} drives the highest total and median {metric}, and are outliers skewing averages?"
         )
     else:
-        questions.append(
+        candidates.append(
             f"What is the distribution (mean, median, p99) of {metric}, and are there extreme outliers?"
+        )
+
+    if roles.customer_col and segment:
+        candidates.append(
+            f"How do repeat purchase rates and order values vary across {segment}?"
+        )
+
+    if roles.date_col:
+        candidates.append(
+            f"How has {metric} trended over {roles.date_col}, and do seasonal peaks drive performance?"
         )
 
     warning_cats = {w.category for w in profile.warnings}
     if "T1_CANCELLATION_LEAK" in warning_cats:
-        questions.append(
-            f"How much do cancellations or negative quantities impact total {metric}?"
+        candidates.append(
+            f"What is net {metric} after separating cancellations and negative {qty_col or 'values'} from gross sales?"
         )
-    elif "T4_MISSING_ID_BIAS" in warning_cats and roles.customer_col:
-        questions.append(
-            f"Are missing {roles.customer_col} values concentrated in one segment, and how does that affect {metric}?"
+    if "T4_MISSING_ID_BIAS" in warning_cats and roles.customer_col:
+        candidates.append(
+            f"Are missing {roles.customer_col} values concentrated in specific segments, and how does that affect {metric}?"
         )
-    elif len(roles.segment_cols) >= 2:
-        questions.append(
-            f"Compare {metric} across {roles.segment_cols[0]} stratified by {roles.segment_cols[1]} to check for Simpson's Paradox."
+    if segment and second_segment:
+        candidates.append(
+            f"Compare {metric} across {segment} stratified by {second_segment} to check for Simpson's Paradox."
         )
     elif len(num_cols) >= 2:
-        questions.append(
-            f"Is there a statistically significant correlation between {num_cols[0]} and {num_cols[1]}?"
+        candidates.append(
+            f"Is there a statistically significant relationship between {num_cols[0]} and {num_cols[1]}?"
         )
-
-    if roles.date_col:
-        questions.append(
-            f"How has {metric} trended over {roles.date_col}, and are peaks driven by seasonality?"
-        )
-    elif segment:
-        questions.append(
+    if segment:
+        candidates.append(
             f"Which {segment} segments have small sample sizes (n < 30) that make comparisons unreliable?"
         )
 
-    return questions[:3]
+    excluded = {q.strip().lower() for q in (exclude_questions or []) if q.strip()}
+    fresh = [q for q in candidates if q.strip().lower() not in excluded]
+    chosen = fresh if len(fresh) >= 2 else candidates
+    return chosen[:4]
 
 
 SUGGEST_QUESTIONS_SYSTEM_PROMPT = """You are a senior Business Intelligence strategist.
-Given a dataset's profiled schema, domain roles, health warnings, and 3 sample rows, generate 3 concise, high-impact business & data-audit questions a user should ask about THIS specific dataset.
+Given a dataset's profiled schema, domain roles, health warnings, and 3 sample rows, generate 4 diverse, high-impact questions for THIS dataset.
 Rules:
-- Reference the dataset's ACTUAL column names and business concepts (e.g., actual segment/metric columns).
-- Naturally probe any flagged traps (outliers, cancellations/returns, small sample segments, missing IDs, confounding dimensions, seasonality).
+- Cover DIFFERENT analytical angles across the 4 questions (do NOT make all questions about data warnings):
+  1. Revenue, conversion, or top-performing segment/product driver (mean vs. median).
+  2. Customer behavior, repeat-purchase, concentration (Pareto/top 10%), or margin comparison.
+  3. Time-series trend, seasonality, or multi-dimension comparison.
+  4. One concrete data-trap / boundary check relevant to the flagged warnings.
+- Reference ACTUAL column names from the schema.
+- NEVER repeat or closely paraphrase any question in `ALREADY_SHOWN_EXCLUDE`.
 - Each question must be 1 crisp sentence (under 18 words) suitable for a clickable UI chip.
 """
 
@@ -404,16 +426,24 @@ def suggest_questions_for_dataset(
     profile_summary: dict[str, Any],
     preview_rows: list[dict[str, Any]],
     settings: Settings | None = None,
+    exclude_questions: list[str] | None = None,
 ) -> list[str]:
-    """Inspect a newly uploaded dataset and generate 3 tailored suggested questions."""
+    """Inspect a dataset and generate 4 diverse, non-repeating suggested questions."""
     cfg = settings or get_settings()
     if not cfg.llm_api_key:
-        return _fallback_suggested_questions(profile)
+        return _fallback_suggested_questions(profile, exclude_questions=exclude_questions)
 
+    excluded_set = {q.strip().lower() for q in (exclude_questions or []) if q.strip()}
     try:
+        exclude_block = (
+            f"\n\nALREADY_SHOWN_EXCLUDE (do NOT repeat these):\n{json.dumps(exclude_questions, indent=2)}"
+            if exclude_questions
+            else ""
+        )
         user_prompt = (
             f"PROFILE SUMMARY:\n{json.dumps(profile_summary, indent=2)}\n\n"
             f"SAMPLE ROWS (first 3):\n{json.dumps(preview_rows[:3], indent=2)}"
+            f"{exclude_block}"
         )
         res = invoke_structured_llm(
             model_name=cfg.analyst_model,
@@ -421,16 +451,16 @@ def suggest_questions_for_dataset(
             system_prompt=SUGGEST_QUESTIONS_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             settings=cfg,
-            temperature=0.2,
+            temperature=0.65,
         )
         cleaned = [
             _strip_colon_prefix(q).strip()
             for q in (res.parsed.questions or [])
-            if isinstance(q, str) and q.strip()
+            if isinstance(q, str) and q.strip() and _strip_colon_prefix(q).strip().lower() not in excluded_set
         ]
         if cleaned:
             return cleaned[:4]
     except Exception:
         pass
 
-    return _fallback_suggested_questions(profile)
+    return _fallback_suggested_questions(profile, exclude_questions=exclude_questions)

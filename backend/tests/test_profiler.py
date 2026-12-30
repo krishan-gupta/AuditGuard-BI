@@ -179,3 +179,40 @@ def test_profiler_ignores_id_codes_like_stockcode_and_concats_matching_sheets():
     stock_col = next(c for c in prof["columns"] if c["name"] == "StockCode")
     assert stock_col["numeric_stats"] is None
     assert not any("StockCode" in w["title"] for w in prof["warnings"])
+
+
+def test_refresh_suggestions_endpoint_excludes_previous_questions(tmp_path: Path):
+    csv_path = tmp_path / "orders.csv"
+    pd.DataFrame(
+        {
+            "Invoice": ["536365", "C536366", "536367", "536368"],
+            "Country": ["UK", "UK", "France", "Germany"],
+            "Channel": ["Paid", "Organic", "Paid", "Email"],
+            "CustomerID": [101, None, 102, 103],
+            "OrderDate": ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"],
+            "Quantity": [2, -1, 5, 3],
+            "Price": [10.0, 10.0, 20.0, 15.0],
+        }
+    ).to_csv(csv_path, index=False)
+
+    client = TestClient(app)
+    with patch("backend.agents.analyst.invoke_structured_llm", side_effect=RuntimeError("offline")):
+        up = client.post(
+            "/api/datasets/upload",
+            files={"file": ("orders.csv", csv_path.read_bytes(), "text/csv")},
+        )
+        assert up.status_code == 200
+        sid = up.json()["session_id"]
+        first_batch = up.json()["suggested_queries"]
+        assert len(first_batch) >= 3
+
+        ref = client.post(
+            f"/api/datasets/{sid}/suggestions",
+            json={"exclude_questions": first_batch},
+        )
+        assert ref.status_code == 200
+        second_batch = ref.json()["suggested_queries"]
+        assert len(second_batch) >= 1
+        assert not set(first_batch).intersection(second_batch)
+
+        assert client.post("/api/datasets/bad_session/suggestions", json={}).status_code == 404

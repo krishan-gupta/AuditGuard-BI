@@ -12,6 +12,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 
+from backend.agents.analyst import suggest_questions_for_dataset
 from backend.agents.profiler import compact_profile_for_prompt
 from backend.baseline import run_naive_baseline
 from backend.config import get_settings
@@ -26,7 +27,7 @@ from backend.graph import (
 )
 from backend.pdf_report import generate_audit_pdf
 from backend.sandbox import sanitize_json
-from backend.schemas import AnalyzeRequest, ExportMarkdownRequest
+from backend.schemas import AnalyzeRequest, ExportMarkdownRequest, SuggestQuestionsRequest
 from backend.session_store import PRESET_CATALOG, session_store
 
 settings = get_settings()
@@ -161,6 +162,29 @@ async def get_preview(session_id: str) -> dict[str, Any]:
         "rows": sess.preview_rows,
         "total_rows": sess.profile.row_count,
     }
+
+
+@app.post("/api/datasets/{session_id}/suggestions")
+async def refresh_suggestions(
+    session_id: str,
+    req: SuggestQuestionsRequest | None = None,
+) -> dict[str, Any]:
+    sess = session_store.get(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    exclude = (req.exclude_questions if req else None) or sess.suggested_queries
+    profile_summary = compact_profile_for_prompt(sess.profile)
+    new_queries = await asyncio.to_thread(
+        suggest_questions_for_dataset,
+        sess.profile,
+        profile_summary,
+        sess.preview_rows,
+        None,
+        exclude,
+    )
+    sess.suggested_queries = new_queries
+    return {"suggested_queries": new_queries}
 
 
 @app.post("/api/analyze/stop/{session_id}")

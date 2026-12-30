@@ -55,6 +55,26 @@ export async function loadPresetDataset(presetId: string): Promise<DatasetSessio
   return res.json();
 }
 
+export async function refreshSuggestedQuestions(
+  sessionId: string,
+  excludeQuestions: string[],
+): Promise<string[]> {
+  const res = await fetch(
+    `${API_BASE}/datasets/${encodeURIComponent(sessionId)}/suggestions`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exclude_questions: excludeQuestions }),
+    },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to refresh questions' }));
+    throw new Error(err.detail || 'Failed to refresh questions');
+  }
+  const data = (await res.json()) as { suggested_queries?: string[] };
+  return data.suggested_queries || [];
+}
+
 export interface StreamHandlers {
   onTraceStep: (event: TraceEvent) => void;
   onBaselineResult: (result: BaselineResult) => void;
