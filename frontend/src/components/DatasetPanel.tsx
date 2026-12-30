@@ -16,6 +16,7 @@ interface DatasetPanelProps {
   presets: PresetInfo[];
   session: DatasetSessionResponse | null;
   loadingDataset: boolean;
+  maxUploadMb?: number;
   onUploadFile: (file: File) => void;
   onSelectPreset: (presetId: string) => void;
   onOpenPreview: () => void;
@@ -84,6 +85,7 @@ export function DatasetPanel({
   presets,
   session,
   loadingDataset,
+  maxUploadMb = 100,
   onUploadFile,
   onSelectPreset,
   onOpenPreview,
@@ -134,7 +136,7 @@ export function DatasetPanel({
               : 'Drop CSV or Excel (.xlsx) to upload'}
           </span>
           <span className="text-[10px] text-zinc-500 mt-0.5">
-            Max 50MB • CSV, XLSX, XLS
+            Max {maxUploadMb}MB • CSV, XLSX, XLS
           </span>
           <input
             type="file"

@@ -347,7 +347,9 @@ def execute_in_sandbox(
     effective_timeout = timeout
     try:
         csv_bytes = Path(csv_path).stat().st_size
-        if csv_bytes > 30 * 1024 * 1024:
+        if csv_bytes > 60 * 1024 * 1024:
+            effective_timeout = max(timeout, 60)
+        elif csv_bytes > 30 * 1024 * 1024:
             effective_timeout = max(timeout, 45)
         elif csv_bytes > 10 * 1024 * 1024:
             effective_timeout = max(timeout, 30)

@@ -99,7 +99,7 @@ export function App() {
     setLoadingDataset(true);
     setErrorMsg(null);
     try {
-      const res = await uploadDataset(file);
+      const res = await uploadDataset(file, health?.max_upload_mb ?? 100);
       setSession(res);
       setQuery(res.suggested_queries[0] || '');
       resetAnalysisState(true);
@@ -336,6 +336,7 @@ export function App() {
           presets={presets}
           session={session}
           loadingDataset={loadingDataset}
+          maxUploadMb={health?.max_upload_mb ?? 100}
           onUploadFile={handleUploadFile}
           onSelectPreset={handleSelectPreset}
           onOpenPreview={() => setPreviewOpen(true)}

@@ -46,7 +46,7 @@ class Settings:
         default_factory=lambda: int(os.getenv("MAX_CRITIC_RETRIES", "3"))
     )
     max_upload_mb: int = field(
-        default_factory=lambda: int(os.getenv("MAX_UPLOAD_MB", "50"))
+        default_factory=lambda: int(os.getenv("MAX_UPLOAD_MB", "100"))
     )
     cors_origins: list[str] = field(
         default_factory=lambda: [

@@ -21,7 +21,10 @@ export async function fetchPresets(): Promise<PresetInfo[]> {
   return res.json();
 }
 
-export async function uploadDataset(file: File): Promise<DatasetSessionResponse> {
+export async function uploadDataset(
+  file: File,
+  maxUploadMb = 100,
+): Promise<DatasetSessionResponse> {
   const form = new FormData();
   form.append('file', file);
   let res: Response;
@@ -32,7 +35,7 @@ export async function uploadDataset(file: File): Promise<DatasetSessionResponse>
     });
   } catch {
     throw new Error(
-      'Upload connection interrupted or timed out. Ensure the backend is running and file is under 50MB.',
+      `Upload connection interrupted or timed out. Ensure the backend is running and file is under ${maxUploadMb}MB.`,
     );
   }
   if (!res.ok) {

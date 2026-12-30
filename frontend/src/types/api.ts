@@ -5,6 +5,7 @@ export interface HealthInfo {
   critic_model: string;
   baseline_model: string;
   api_key_configured: boolean;
+  max_upload_mb?: number;
 }
 
 export interface PresetInfo {

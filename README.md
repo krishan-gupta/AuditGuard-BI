@@ -176,7 +176,7 @@ Open `http://localhost:5173` in your browser.
 | `SANDBOX_TIMEOUT_SECONDS` | `5` | Subprocess wall-clock timeout per sandbox execution. |
 | `MAX_EXECUTION_RETRIES` | `2` | Maximum Analyst code-repair retries after sandbox errors. |
 | `MAX_CRITIC_RETRIES` | `3` | Maximum Analyst–Critic revision loops on trap rejection. |
-| `MAX_UPLOAD_MB` | `50` | Maximum dataset upload size in megabytes (`.csv`, `.xlsx`, `.xls`). |
+| `MAX_UPLOAD_MB` | `100` | Maximum dataset upload size in megabytes (`.csv`, `.xlsx`, `.xls`). |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed frontend origins. |
 
 ---
