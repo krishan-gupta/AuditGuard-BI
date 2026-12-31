@@ -9,14 +9,15 @@ Autonomous BI Guardrail eliminates silent statistical, data-hygiene, and causal-
 ## Key Capabilities
 
 - **3-Agent Self-Verifying Pipeline (LangGraph)**:
-  - **Agent 1 — Deterministic Profiler**: Inspects uploaded `.csv`, `.xlsx`, and `.xls` files using exact Pandas/SciPy checks to flag cancellations, outlier skew, small samples, missing-ID bias, Simpson's Paradox confounders, seasonality spans, and corrupted non-numeric strings—then generates tailored starter questions for the uploaded schema.
-  - **Agent 2 — Growth & Revenue Analyst**: Generates Python (`pandas`, `numpy`, `scipy`) analysis code, iteratively repairs execution tracebacks, and synthesizes executive insights, charts, tables, and recommended actions strictly grounded in sandbox outputs.
-  - **Agent 3 — Adversarial 6-Trap Statistical Critic**: Audits both the executed Python code and the drafted findings against six recurring BI pitfalls, rejecting flawed analyses with structured feedback until statistical rigor passes (or flagging explicit caveats on exhaustion).
-- **Real-Time SSE Live Trace & Instant Stop**: Streams step-by-step agent execution events, latency, token usage, drafted Python code, and critic verdicts via Server-Sent Events (`/api/analyze/stream`), with cooperative cancellation via **Stop** (`/api/analyze/stop/{session_id}`).
-- **Side-by-Side Baseline Comparison & Verification Diff**: Compares a **Naive Single-Prompt LLM** directly against the **3-Agent Guardrail**, alongside a **Before vs. After Verification Diff** when the Critic catches and forces a correction.
-- **Interactive Analytics Workspace**: Includes dynamic Recharts charts (`bar`, `grouped_bar`, `line`, `scatter`), computed summary tables, statistical test results (`stat`, `p_value`), and a schema/data preview modal.
+  - **Agent 1 — Deterministic Profiler**: Streams uploaded `.csv`, `.xlsx`, and `.xls` files (up to `100 MB` via Rust-backed `python-calamine` with `openpyxl`/`xlrd` fallbacks and automatic multi-sheet concatenation for matching schemas) and runs exact Pandas/SciPy checks to flag cancellations, outlier skew, small samples, missing-ID bias, Simpson's Paradox confounders, seasonality spans, and corrupted non-numeric strings—while protecting identifier/SKU columns (e.g., `StockCode`, `CustomerID`, `Invoice`) from false numeric-corruption or outlier alerts.
+  - **Agent 2 — Growth & Revenue Analyst**: Generates Python (`pandas`, `numpy`, `scipy`) analysis code, repairs execution tracebacks using exact failing `<sandbox>` line hints, handles out-of-scope questions cleanly, and synthesizes executive insights, charts, tables, and recommended actions strictly grounded in sandbox outputs.
+  - **Agent 3 — Adversarial 6-Trap Statistical Critic**: Audits both the executed Python code and the drafted findings against six recurring BI pitfalls (including Gross vs. Net accounting sign hygiene and overlapping cancellation/return deduplication), rejecting flawed analyses until statistical rigor passes or flagging explicit caveats on exhaustion.
+- **Diverse Suggested Questions + On-Demand Refresh**: Profiles uploaded datasets to generate 4 distinct starter questions spanning revenue drivers, customer behavior, time-series trends, and trap audits, with a **More ideas** button (`POST /api/datasets/{session_id}/suggestions`) to fetch fresh non-repeating questions anytime.
+- **Real-Time SSE Live Trace & Instant Stop**: Streams step-by-step agent execution events, latency (`s`), token usage, drafted Python code, and critic verdicts via Server-Sent Events (`/api/analyze/stream`), with cooperative cancellation via **Stop** (`/api/analyze/stop/{session_id}`).
+- **Side-by-Side Baseline Comparison & Verification Diff**: Compares a **Naive Single-Prompt LLM** directly against the **3-Agent Guardrail**—including triggering the baseline on demand (`/api/analyze/baseline`) even if **Compare vs. Naive LLM** is toggled mid-run or post-run—alongside a **Before vs. After Verification Diff** with formatted metric deltas (`delta`, `VERIFIED`, and `DRAFT #1` badges).
+- **Interactive Analytics Workspace**: Includes dynamic Recharts charts (`bar`, `grouped_bar`, `line`, `scatter`), computed summary tables, statistical test results (`stat`, `p_value`), schema/data preview modal, and dedicated status views for **Out-of-Scope** queries and **Execution Diagnostics** (never exposing raw tracebacks under a verified badge).
 - **Executive PDF & Markdown Export**:
-  - **PDF Audit Report (`/api/export/pdf`)**: Corporate-styled multi-page PDF (`fpdf2` + `matplotlib`) featuring status badges, executive answer & action cards, embedded bar/line/scatter charts with data labels, Agent 1 health warnings, Agent 3 verified-check badges, key metrics, formatted summary tables, and statistical test logs.
+  - **PDF Audit Report (`/api/export/pdf`)**: Corporate-styled PDF (`fpdf2` + `matplotlib`) featuring status badges, executive answer & action cards, embedded bar/line/scatter charts with data labels, wrapped Agent 1 health warnings, green Agent 3 verified-check pills, proportional Helvetica tables with right-aligned numeric columns, statistical test logs, and compact 1-page Scope Assessments for out-of-scope queries.
   - **Markdown Audit Report (`/api/export/markdown`)**: Portable Markdown report containing warnings, caught traps, executive summary, and the final verified Python script.
 - **Built-in Trap & UCI Retail Presets**: Includes 5 targeted statistical-trap datasets plus a 10,000-row slice of UCI Online Retail II for instant interactive testing.
 
@@ -48,7 +49,7 @@ flowchart TD
 
 | Trap Code | Name | What It Catches |
 |---|---|---|
-| `T1_CANCELLATION_LEAK` | Cancellation & Return Leak | `'C'`-prefixed cancellation invoices, negative quantities, zero-quantity rows, and corrupted non-numeric quantity/revenue strings mixed into gross sales or AOV. |
+| `T1_CANCELLATION_LEAK` | Cancellation & Return Leak | `'C'`-prefixed cancellation invoices, negative quantities, zero-quantity rows, corrupted non-numeric strings, double-counted overlapping rows, and Gross vs. Net revenue sign inversions (`net > gross`). |
 | `T2_OUTLIER_SKEW` | Outlier & Mean/Median Skew | Bulk/wholesale outliers distorting `mean()` relative to `median()`, requiring IQR/percentile checks and mean-vs-median reporting. |
 | `T3_SMALL_SAMPLE` | Small-Sample Variance | Segments with `n < 30` producing misleading `0%` or `100%` rates without confidence intervals (e.g., Wilson score lower bound) or sample-size caveats. |
 | `T4_MISSING_ID_BIAS` | Missing-ID Attribution Bias | `>20%` missing `CustomerID` / attribution identifiers concentrated in specific channels (e.g., guest checkout / paid social) skewing repeat-rate or margin attribution. |
@@ -63,7 +64,7 @@ Generated Python scripts execute inside `backend/sandbox.py` under strict static
 - **AST Validation**: Blocks `import` / `from ... import` (`ast.Import`, `ast.ImportFrom`), `global`, and `nonlocal` statements, while safely mapping pre-approved analytical imports (`pandas`, `numpy`, `scipy`, `math`, `datetime`, `re`, `statistics`, etc.) into injected globals.
 - **Blocked Builtins & Modules**: Denies `open`, `exec`, `eval`, `compile`, `__import__`, `getattr`/`setattr`/`delattr`, `os`, `sys`, `subprocess`, `shutil`, `pathlib`, `socket`, `requests`, `urllib`, `pickle`, and interactive/debugger helpers.
 - **Blocked Pandas I/O**: Blocks arbitrary disk/SQL/network serialization methods (`to_csv`, `to_excel`, `read_csv`, `read_sql`, `to_pickle`, `read_parquet`, etc.).
-- **Process Isolation & Timeout**: Runs code in a fresh `multiprocessing` `spawn` subprocess reading only the session's target CSV in read-only fashion, enforced by a configurable `SANDBOX_TIMEOUT_SECONDS` (default `5s`).
+- **Process Isolation, Timeout Scaling & Diagnostics**: Runs code in a fresh `multiprocessing` `spawn` subprocess reading only the session's target CSV, enforcing `SANDBOX_TIMEOUT_SECONDS` (default `5s`, automatically scaling to `30s` / `45s` / `60s` for `>10 MB` / `>30 MB` / `>60 MB` datasets) and annotating exceptions with the exact failing `<sandbox>` source line for reliable self-repair.
 
 ---
 
@@ -80,21 +81,21 @@ Generated Python scripts execute inside `backend/sandbox.py` under strict static
 │   ├── config.py                    # Provider URLs, model names, retry & sandbox limits
 │   ├── llm_client.py                # OpenAI-compatible LLM wrapper (OpenRouter, Groq, Gemini, OpenAI)
 │   ├── schemas.py                   # Pydantic models for requests, profiles, warnings, reports
-│   ├── session_store.py             # CSV/XLSX/XLS upload parsing, session state, & 6 preset definitions
-│   ├── graph.py                     # LangGraph orchestration & cooperative run cancellation
-│   ├── sandbox.py                   # AST-hardened Python sandbox with spawn process & 5s timeout
+│   ├── session_store.py             # Streamed CSV/XLSX/XLS parsing (calamine + multi-sheet), sessions, & presets
+│   ├── graph.py                     # LangGraph orchestration, out-of-scope routing, & run cancellation
+│   ├── sandbox.py                   # AST-hardened Python sandbox with spawn isolation & scaled timeouts
 │   ├── baseline.py                  # Naive Single-Prompt LLM pipeline for side-by-side comparison
 │   ├── pdf_report.py                # Corporate-styled PDF report generator (fpdf2 + matplotlib)
 │   ├── main.py                      # FastAPI REST & SSE server
 │   ├── requirements.txt             # Python dependencies
 │   ├── agents/
-│   │   ├── profiler.py              # Agent 1: Deterministic profiler & boundary-corruption checks
+│   │   ├── profiler.py              # Agent 1: Deterministic profiler, ID protection, & corruption checks
 │   │   ├── analyst.py               # Agent 2: Code gen, insight synthesis, & question suggestions
 │   │   └── critic.py                # Agent 3: Adversarial 6-Trap statistical & logic auditor
 │   └── tests/
 │       ├── test_graph.py            # Graph self-repair, critic reject->approve, retry termination tests
-│       ├── test_profiler.py         # Trap detection & Excel tailored-question tests
-│       ├── test_resilience.py       # Fence stripping, boundary corruption, latency & PDF tests
+│       ├── test_profiler.py         # Trap detection, ID protection, multi-sheet Excel, & suggestions tests
+│       ├── test_resilience.py       # Fence stripping, boundary corruption, baseline API & PDF tests
 │       └── test_sandbox.py          # Security isolation, blocked I/O, timeout & scipy/pandas tests
 ├── benchmarks/
 │   ├── generate_datasets.py         # Generates the 5 trap CSVs + UCI Online Retail II 10k slice
@@ -109,16 +110,16 @@ Generated Python scripts execute inside `backend/sandbox.py` under strict static
         ├── components/
         │   ├── HeaderBar.tsx        # Provider status, Baseline toggle, Export .md / Export .pdf
         │   ├── DatasetPanel.tsx     # CSV/Excel drag-and-drop upload, presets, & Agent 1 health pills
-        │   ├── WorkspacePanel.tsx   # Query input, suggested chips, charts/tables/tests, insights
+        │   ├── WorkspacePanel.tsx   # Query bar, refreshable suggestions, charts/tables/tests, insights
         │   ├── AgentTracePanel.tsx  # Live SSE step trace with latency, tokens, & payloads
         │   ├── BaselineCompare.tsx  # Side-by-side Naive LLM vs. Guardrail comparison cards
-        │   ├── VerificationDiff.tsx # Before vs. After Critic catch comparison
+        │   ├── VerificationDiff.tsx # Before vs. After Critic catch with formatted metric deltas
         │   ├── ChartRenderer.tsx    # Recharts bar / grouped_bar / line / scatter renderer
         │   ├── DataPreviewModal.tsx # Schema & sample rows modal
         │   └── FormattedText.tsx    # Inline markdown bold/code formatting renderer
         ├── services/api.ts          # REST & SSE streaming client
         ├── types/api.ts             # TypeScript API contracts
-        └── utils/format.ts          # Latency formatting (`s`) & bullet sanitization helpers
+        └── utils/format.ts          # Latency (`s`), metric value formatting, & bullet helpers
 ```
 
 ---
@@ -185,11 +186,12 @@ Open `http://localhost:5173` in your browser.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/api/health` | Returns backend status, active provider/models, and whether `LLM_API_KEY` is configured. |
+| `GET` | `/api/health` | Returns backend status, active provider/models, API key flag, and `max_upload_mb`. |
 | `GET` | `/api/presets` | Lists the 6 built-in demo datasets with descriptions and suggested audit queries. |
-| `POST` | `/api/datasets/upload` | Uploads a `.csv`, `.xlsx`, or `.xls` file, profiles it, and returns `session_id`, `profile`, `preview_rows`, and `suggested_queries`. |
+| `POST` | `/api/datasets/upload` | Streams and profiles a `.csv`, `.xlsx`, or `.xls` file (up to 100 MB, multi-sheet aware), returning `session_id`, `profile`, `preview_rows`, and `suggested_queries`. |
 | `POST` | `/api/datasets/preset/{preset_id}` | Initializes an analysis session from a built-in preset dataset. |
 | `GET` | `/api/datasets/{session_id}/preview` | Returns column metadata and sample rows for the active session. |
+| `POST` | `/api/datasets/{session_id}/suggestions` | Generates 4 fresh, non-repeating suggested questions excluding previously shown queries. |
 | `POST` | `/api/analyze/stream` | Streams SSE events (`trace_step`, `baseline_result`, `final_result`, `done`) for a query. |
 | `POST` | `/api/analyze/baseline` | Runs the Naive Single-Prompt LLM baseline on demand (including mid-run or post-run toggle). |
 | `POST` | `/api/analyze/stop/{session_id}` | Cooperatively cancels an active streaming analysis run for `session_id`. |
@@ -212,6 +214,7 @@ Open `http://localhost:5173` in your browser.
 ## Testing & Benchmarking
 
 ### Run Backend Tests
+Runs the `21` unit & integration tests across `test_graph.py`, `test_profiler.py`, `test_resilience.py`, and `test_sandbox.py`:
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend/tests/ -v
 ```
