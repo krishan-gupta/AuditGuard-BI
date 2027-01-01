@@ -1,5 +1,5 @@
 import { Download, FileText, GitCompare, ShieldCheck } from 'lucide-react';
-import type { HealthInfo } from '../types/api';
+import type { HealthInfo } from '../../types/api';
 
 interface HeaderBarProps {
   health: HealthInfo | null;

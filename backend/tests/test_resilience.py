@@ -10,12 +10,12 @@ import pandas as pd
 
 from backend.agents.analyst import _clean_action_text, _clean_bullet_item, clean_generated_code
 from backend.agents.profiler import profile_csv, profile_dataframe
-from backend.baseline import run_naive_baseline
-from backend.graph import _format_latency
-from backend.llm_client import LLMCallResult, _strip_json_fences
-from backend.pdf_report import _pdf_safe, generate_audit_pdf
-from backend.sandbox import execute_in_sandbox, validate_code_ast
-from backend.schemas import AnalystCodeResponse
+from backend.core.llm_client import LLMCallResult, _strip_json_fences
+from backend.core.schemas import AnalystCodeResponse
+from backend.pipeline.baseline import run_naive_baseline
+from backend.pipeline.graph import _format_latency
+from backend.pipeline.pdf_report import _pdf_safe, generate_audit_pdf
+from backend.pipeline.sandbox import execute_in_sandbox, validate_code_ast
 
 
 def test_strip_json_fences_handles_prose_and_colon_prefix():
@@ -53,7 +53,7 @@ def test_baseline_falls_back_gracefully_if_synthesis_fails(tmp_path: Path):
     )
 
     with patch(
-        "backend.baseline.invoke_structured_llm",
+        "backend.pipeline.baseline.invoke_structured_llm",
         side_effect=[code_res, json.JSONDecodeError("Expecting value", "", 0)],
     ):
         out = run_naive_baseline(
@@ -308,8 +308,8 @@ def test_pdf_unicode_sanitization_and_embedded_chart():
 def test_analyze_baseline_endpoint_supports_mid_run_comparison(tmp_path: Path):
     from fastapi.testclient import TestClient
 
+    from backend.core.session_store import session_store
     from backend.main import app
-    from backend.session_store import session_store
 
     csv_path = tmp_path / "mini.csv"
     pd.DataFrame({"category": ["A", "B"], "revenue": [100.0, 200.0]}).to_csv(csv_path, index=False)

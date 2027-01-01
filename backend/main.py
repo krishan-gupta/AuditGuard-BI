@@ -14,9 +14,11 @@ from fastapi.responses import Response, StreamingResponse
 
 from backend.agents.analyst import suggest_questions_for_dataset
 from backend.agents.profiler import compact_profile_for_prompt
-from backend.baseline import run_naive_baseline
-from backend.config import get_settings
-from backend.graph import (
+from backend.core.config import get_settings
+from backend.core.schemas import AnalyzeRequest, ExportMarkdownRequest, SuggestQuestionsRequest
+from backend.core.session_store import PRESET_CATALOG, session_store
+from backend.pipeline.baseline import run_naive_baseline
+from backend.pipeline.graph import (
     RunCancelledError,
     build_guardrail_graph,
     create_initial_state,
@@ -25,10 +27,8 @@ from backend.graph import (
     mark_session_cancelled,
     register_session_run,
 )
-from backend.pdf_report import generate_audit_pdf
-from backend.sandbox import sanitize_json
-from backend.schemas import AnalyzeRequest, ExportMarkdownRequest, SuggestQuestionsRequest
-from backend.session_store import PRESET_CATALOG, session_store
+from backend.pipeline.pdf_report import generate_audit_pdf
+from backend.pipeline.sandbox import sanitize_json
 
 settings = get_settings()
 

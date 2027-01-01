@@ -7,9 +7,9 @@ import json
 import re
 from typing import Any
 
-from backend.config import Settings, get_settings
-from backend.llm_client import LLMCallResult, invoke_structured_llm
-from backend.schemas import (
+from backend.core.config import Settings, get_settings
+from backend.core.llm_client import LLMCallResult, invoke_structured_llm
+from backend.core.schemas import (
     AnalystCodeResponse,
     AnalystInsightResponse,
     DatasetProfile,

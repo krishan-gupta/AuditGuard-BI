@@ -11,7 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ValidationError
 
-from backend.config import Settings, get_settings
+from backend.core.config import Settings, get_settings
 
 T = TypeVar("T", bound=BaseModel)
 

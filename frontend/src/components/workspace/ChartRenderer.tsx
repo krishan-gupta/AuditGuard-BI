@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { ChartSpec, StatisticalTest } from '../types/api';
+import type { ChartSpec, StatisticalTest } from '../../types/api';
 
 interface ChartRendererProps {
   chartSpec: ChartSpec | null;

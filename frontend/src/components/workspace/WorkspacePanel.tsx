@@ -13,11 +13,11 @@ import type {
   DatasetSessionResponse,
   FinalReport,
   InitialSnapshot,
-} from '../types/api';
-import { cleanBulletText } from '../utils/format';
+} from '../../types/api';
+import { cleanBulletText } from '../../utils/format';
+import { FormattedText } from '../common/FormattedText';
 import { BaselineCompare } from './BaselineCompare';
 import { ChartRenderer } from './ChartRenderer';
-import { FormattedText } from './FormattedText';
 import { VerificationDiff } from './VerificationDiff';
 
 interface WorkspacePanelProps {

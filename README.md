@@ -60,7 +60,7 @@ flowchart TD
 
 ## Security & Sandbox Design
 
-Generated Python scripts execute inside `backend/sandbox.py` under strict static and runtime controls:
+Generated Python scripts execute inside `backend/pipeline/sandbox.py` under strict static and runtime controls:
 - **AST Validation**: Blocks `import` / `from ... import` (`ast.Import`, `ast.ImportFrom`), `global`, and `nonlocal` statements, while safely mapping pre-approved analytical imports (`pandas`, `numpy`, `scipy`, `math`, `datetime`, `re`, `statistics`, etc.) into injected globals.
 - **Blocked Builtins & Modules**: Denies `open`, `exec`, `eval`, `compile`, `__import__`, `getattr`/`setattr`/`delattr`, `os`, `sys`, `subprocess`, `shutil`, `pathlib`, `socket`, `requests`, `urllib`, `pickle`, and interactive/debugger helpers.
 - **Blocked Pandas I/O**: Blocks arbitrary disk/SQL/network serialization methods (`to_csv`, `to_excel`, `read_csv`, `read_sql`, `to_pickle`, `read_parquet`, etc.).
@@ -76,23 +76,32 @@ Generated Python scripts execute inside `backend/sandbox.py` under strict static
 ├── .gitignore
 ├── README.md
 ├── start_app.bat                    # Windows one-click launcher (datasets + backend + frontend + browser)
+├── docs/
+│   └── technical_specification.md   # Master architecture & 6-trap design specification
+├── data/
+│   └── samples/                     # Standalone sample CSVs for manual upload testing
+│       ├── sales_data_with_marketing_intervention.csv
+│       └── superstore.csv
 ├── backend/
 │   ├── __init__.py
-│   ├── config.py                    # Provider URLs, model names, retry & sandbox limits
-│   ├── llm_client.py                # OpenAI-compatible LLM wrapper (OpenRouter, Groq, Gemini, OpenAI)
-│   ├── schemas.py                   # Pydantic models for requests, profiles, warnings, reports
-│   ├── session_store.py             # Streamed CSV/XLSX/XLS parsing (calamine + multi-sheet), sessions, & presets
-│   ├── graph.py                     # LangGraph orchestration, out-of-scope routing, & run cancellation
-│   ├── sandbox.py                   # AST-hardened Python sandbox with spawn isolation & scaled timeouts
-│   ├── baseline.py                  # Naive Single-Prompt LLM pipeline for side-by-side comparison
-│   ├── pdf_report.py                # Corporate-styled PDF report generator (fpdf2 + matplotlib)
-│   ├── main.py                      # FastAPI REST & SSE server
+│   ├── main.py                      # FastAPI REST & SSE server (uvicorn backend.main:app)
 │   ├── requirements.txt             # Python dependencies
+│   ├── core/
+│   │   ├── config.py                # Provider URLs, model names, retry & sandbox limits
+│   │   ├── llm_client.py            # OpenAI-compatible LLM wrapper (OpenRouter, Groq, Gemini, OpenAI)
+│   │   ├── schemas.py               # Pydantic models for requests, profiles, warnings, reports
+│   │   └── session_store.py         # Streamed CSV/XLSX/XLS parsing (calamine + multi-sheet), sessions, & presets
 │   ├── agents/
 │   │   ├── profiler.py              # Agent 1: Deterministic profiler, ID protection, & corruption checks
 │   │   ├── analyst.py               # Agent 2: Code gen, insight synthesis, & question suggestions
 │   │   └── critic.py                # Agent 3: Adversarial 6-Trap statistical & logic auditor
+│   ├── pipeline/
+│   │   ├── graph.py                 # LangGraph orchestration, out-of-scope routing, & run cancellation
+│   │   ├── sandbox.py               # AST-hardened Python sandbox with spawn isolation & scaled timeouts
+│   │   ├── baseline.py              # Naive Single-Prompt LLM pipeline for side-by-side comparison
+│   │   └── pdf_report.py            # Corporate-styled PDF report generator (fpdf2 + matplotlib)
 │   └── tests/
+│       ├── conftest.py              # Isolates session temp files during pytest runs
 │       ├── test_graph.py            # Graph self-repair, critic reject->approve, retry termination tests
 │       ├── test_profiler.py         # Trap detection, ID protection, multi-sheet Excel, & suggestions tests
 │       ├── test_resilience.py       # Fence stripping, boundary corruption, baseline API & PDF tests
@@ -108,15 +117,20 @@ Generated Python scripts execute inside `backend/sandbox.py` under strict static
     └── src/
         ├── App.tsx                  # Main application shell & SSE orchestration
         ├── components/
-        │   ├── HeaderBar.tsx        # Provider status, Baseline toggle, Export .md / Export .pdf
-        │   ├── DatasetPanel.tsx     # CSV/Excel drag-and-drop upload, presets, & Agent 1 health pills
-        │   ├── WorkspacePanel.tsx   # Query bar, refreshable suggestions, charts/tables/tests, insights
-        │   ├── AgentTracePanel.tsx  # Live SSE step trace with latency, tokens, & payloads
-        │   ├── BaselineCompare.tsx  # Side-by-side Naive LLM vs. Guardrail comparison cards
-        │   ├── VerificationDiff.tsx # Before vs. After Critic catch with formatted metric deltas
-        │   ├── ChartRenderer.tsx    # Recharts bar / grouped_bar / line / scatter renderer
-        │   ├── DataPreviewModal.tsx # Schema & sample rows modal
-        │   └── FormattedText.tsx    # Inline markdown bold/code formatting renderer
+        │   ├── layout/
+        │   │   └── HeaderBar.tsx    # Provider status, Baseline toggle, Export .md / Export .pdf
+        │   ├── dataset/
+        │   │   ├── DatasetPanel.tsx # CSV/Excel drag-and-drop upload, presets, & Agent 1 health pills
+        │   │   └── DataPreviewModal.tsx # Schema & sample rows modal
+        │   ├── workspace/
+        │   │   ├── WorkspacePanel.tsx # Query bar, refreshable suggestions, charts/tables/tests, insights
+        │   │   ├── ChartRenderer.tsx  # Recharts bar / grouped_bar / line / scatter renderer
+        │   │   ├── BaselineCompare.tsx # Side-by-side Naive LLM vs. Guardrail comparison cards
+        │   │   └── VerificationDiff.tsx # Before vs. After Critic catch with formatted metric deltas
+        │   ├── trace/
+        │   │   └── AgentTracePanel.tsx # Live SSE step trace with latency, tokens, & payloads
+        │   └── common/
+        │       └── FormattedText.tsx # Inline markdown bold/code formatting renderer
         ├── services/api.ts          # REST & SSE streaming client
         ├── types/api.ts             # TypeScript API contracts
         └── utils/format.ts          # Latency (`s`), metric value formatting, & bullet helpers

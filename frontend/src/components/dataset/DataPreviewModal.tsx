@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import type { DatasetProfile } from '../types/api';
+import type { DatasetProfile } from '../../types/api';
 
 interface DataPreviewModalProps {
   open: boolean;

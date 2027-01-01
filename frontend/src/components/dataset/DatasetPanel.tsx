@@ -10,7 +10,7 @@ import {
   Table2,
   Upload,
 } from 'lucide-react';
-import type { DatasetSessionResponse, HealthWarning, PresetInfo } from '../types/api';
+import type { DatasetSessionResponse, HealthWarning, PresetInfo } from '../../types/api';
 
 interface DatasetPanelProps {
   presets: PresetInfo[];

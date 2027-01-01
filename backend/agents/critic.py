@@ -6,9 +6,9 @@ import json
 from typing import Any
 
 from backend.agents.analyst import _strip_colon_prefix
-from backend.config import Settings, get_settings
-from backend.llm_client import LLMCallResult, invoke_structured_llm
-from backend.schemas import CriticVerdictResponse
+from backend.core.config import Settings, get_settings
+from backend.core.llm_client import LLMCallResult, invoke_structured_llm
+from backend.core.schemas import CriticVerdictResponse
 
 CRITIC_SYSTEM_PROMPT = """You are Agent 3: Statistical & Business-Logic Critic in an Autonomous BI Guardrail system.
 Your mission is to prevent silent statistical, data-hygiene, and causal reasoning errors BEFORE results reach the user.

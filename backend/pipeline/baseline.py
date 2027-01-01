@@ -13,10 +13,10 @@ from backend.agents.analyst import (
     _strip_colon_prefix,
     clean_generated_code,
 )
-from backend.config import Settings, get_settings
-from backend.llm_client import invoke_structured_llm
-from backend.sandbox import execute_in_sandbox, sanitize_json
-from backend.schemas import AnalystCodeResponse, AnalystInsightResponse
+from backend.core.config import Settings, get_settings
+from backend.core.llm_client import invoke_structured_llm
+from backend.core.schemas import AnalystCodeResponse, AnalystInsightResponse
+from backend.pipeline.sandbox import execute_in_sandbox, sanitize_json
 
 BASELINE_CODE_SYSTEM_PROMPT = """You are a fast Business Intelligence data analyst.
 Write a valid, complete, concise (<40 lines) Python 3 script (with balanced brackets, parentheses, and quotes—never truncate, never use `...`, and never put literal newlines inside `'...'` or `"..."` strings) to answer the user's question using the provided CSV columns and sample rows.

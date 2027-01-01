@@ -1,7 +1,7 @@
 import { AlertCircle, ShieldCheck, Zap } from 'lucide-react';
-import type { BaselineResult, FinalReport } from '../types/api';
-import { cleanBulletText, formatLatency } from '../utils/format';
-import { FormattedText } from './FormattedText';
+import type { BaselineResult, FinalReport } from '../../types/api';
+import { cleanBulletText, formatLatency } from '../../utils/format';
+import { FormattedText } from '../common/FormattedText';
 
 interface BaselineCompareProps {
   baseline: BaselineResult;

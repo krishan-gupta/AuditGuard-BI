@@ -17,9 +17,9 @@ from backend.agents.profiler import (
     profile_csv,
     profile_dataframe,
 )
-from backend.config import get_settings
-from backend.sandbox import sanitize_json
-from backend.schemas import DatasetProfile
+from backend.core.config import get_settings
+from backend.core.schemas import DatasetProfile
+from backend.pipeline.sandbox import sanitize_json
 
 PRESET_CATALOG: list[dict[str, Any]] = [
     {

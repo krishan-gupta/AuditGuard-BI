@@ -11,9 +11,9 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react';
-import type { TraceEvent } from '../types/api';
-import { formatLatency } from '../utils/format';
-import { FormattedText } from './FormattedText';
+import type { TraceEvent } from '../../types/api';
+import { formatLatency } from '../../utils/format';
+import { FormattedText } from '../common/FormattedText';
 
 interface AgentTracePanelProps {
   events: TraceEvent[];

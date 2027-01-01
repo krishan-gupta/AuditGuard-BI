@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { AgentTracePanel } from './components/AgentTracePanel';
-import { DataPreviewModal } from './components/DataPreviewModal';
-import { DatasetPanel } from './components/DatasetPanel';
-import { HeaderBar } from './components/HeaderBar';
-import { WorkspacePanel } from './components/WorkspacePanel';
+import { DataPreviewModal } from './components/dataset/DataPreviewModal';
+import { DatasetPanel } from './components/dataset/DatasetPanel';
+import { HeaderBar } from './components/layout/HeaderBar';
+import { AgentTracePanel } from './components/trace/AgentTracePanel';
+import { WorkspacePanel } from './components/workspace/WorkspacePanel';
 import {
   exportAuditMarkdown,
   exportAuditPdf,

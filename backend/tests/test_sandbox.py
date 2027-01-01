@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from backend.sandbox import execute_in_sandbox, validate_code_ast
+from backend.pipeline.sandbox import execute_in_sandbox, validate_code_ast
 
 
 @pytest.fixture

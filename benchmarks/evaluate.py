@@ -18,9 +18,9 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from backend.agents.profiler import compact_profile_for_prompt, profile_csv
-from backend.baseline import run_naive_baseline
-from backend.config import get_settings
-from backend.graph import run_guardrail
+from backend.core.config import get_settings
+from backend.pipeline.baseline import run_naive_baseline
+from backend.pipeline.graph import run_guardrail
 
 DATASETS_DIR = ROOT_DIR / "benchmarks" / "datasets"
 RESULTS_DIR = ROOT_DIR / "benchmarks" / "results"

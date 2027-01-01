@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
 
-from backend.schemas import SandboxResult
+from backend.core.schemas import SandboxResult
 
 BLOCKED_AST_NODES = (
     ast.Import,

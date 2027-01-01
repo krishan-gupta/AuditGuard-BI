@@ -12,8 +12,8 @@ from langgraph.graph import END, START, StateGraph
 
 from backend.agents.analyst import generate_analysis_code, synthesize_insight
 from backend.agents.critic import audit_analysis
-from backend.config import get_settings
-from backend.sandbox import execute_in_sandbox, sanitize_json
+from backend.core.config import get_settings
+from backend.pipeline.sandbox import execute_in_sandbox, sanitize_json
 
 _CANCEL_LOCK = threading.Lock()
 _CANCELLED_RUNS: set[str] = set()

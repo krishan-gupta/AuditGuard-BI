@@ -1,7 +1,7 @@
 import { ArrowRight, GitCommit } from 'lucide-react';
-import type { FinalReport, InitialSnapshot } from '../types/api';
-import { cleanBulletText, formatMetricValue } from '../utils/format';
-import { FormattedText } from './FormattedText';
+import type { FinalReport, InitialSnapshot } from '../../types/api';
+import { cleanBulletText, formatMetricValue } from '../../utils/format';
+import { FormattedText } from '../common/FormattedText';
 
 interface VerificationDiffProps {
   initialSnapshot: InitialSnapshot;

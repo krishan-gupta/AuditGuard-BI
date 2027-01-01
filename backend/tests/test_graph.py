@@ -9,13 +9,13 @@ import pandas as pd
 import pytest
 
 from backend.agents.profiler import compact_profile_for_prompt, profile_csv
-from backend.graph import run_guardrail
-from backend.llm_client import LLMCallResult
-from backend.schemas import (
+from backend.core.llm_client import LLMCallResult
+from backend.core.schemas import (
     AnalystCodeResponse,
     AnalystInsightResponse,
     CriticVerdictResponse,
 )
+from backend.pipeline.graph import run_guardrail
 
 
 @pytest.fixture
@@ -129,9 +129,9 @@ def test_graph_repair_and_critic_reject_then_approve(tiny_csv: Path):
     ]
 
     with (
-        patch("backend.graph.generate_analysis_code", side_effect=code_calls),
-        patch("backend.graph.synthesize_insight", side_effect=insight_calls),
-        patch("backend.graph.audit_analysis", side_effect=critic_calls),
+        patch("backend.pipeline.graph.generate_analysis_code", side_effect=code_calls),
+        patch("backend.pipeline.graph.synthesize_insight", side_effect=insight_calls),
+        patch("backend.pipeline.graph.audit_analysis", side_effect=critic_calls),
     ):
         final_state = run_guardrail(
             session_id="test-sess",
@@ -163,7 +163,7 @@ def test_graph_max_exec_retries_terminates(tiny_csv: Path):
         tokens={"prompt": 50, "completion": 20},
     )
 
-    with patch("backend.graph.generate_analysis_code", return_value=bad_code):
+    with patch("backend.pipeline.graph.generate_analysis_code", return_value=bad_code):
         final_state = run_guardrail(
             session_id="test-fail",
             csv_path=str(tiny_csv),

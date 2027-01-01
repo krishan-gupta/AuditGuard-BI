@@ -9,8 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.sandbox import sanitize_json
-from backend.schemas import (
+from backend.core.schemas import (
     ColumnProfile,
     DatasetProfile,
     DomainRoles,
@@ -18,6 +17,7 @@ from backend.schemas import (
     NumericStats,
     SmallSampleInfo,
 )
+from backend.pipeline.sandbox import sanitize_json
 
 ROLE_PATTERNS = {
     "invoice_col": re.compile(r"(invoice|order_id|txn|transaction)", re.IGNORECASE),
